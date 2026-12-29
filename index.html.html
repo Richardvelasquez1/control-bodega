@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Facturas, Proveedores y PVP - Bodega</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; padding: 0; background-color: #f4f7f6; color: #333; }
+    .container { max-width: 680px; margin: 0 auto; background: #fff; min-height: 100vh; box-shadow: 0 0 15px rgba(0,0,0,0.05); padding: 15px; }
+    header { background: #1e3a8a; color: #fff; padding: 15px; border-radius: 10px; margin-bottom: 15px; text-align: center; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header p { margin: 5px 0 0; font-size: 0.85rem; opacity: 0.9; }
+    .cloud-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem; color: #1e3a8a; font-weight: 700; }
+    .btn-cloud { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .btn-cloud:hover { background: #1d4ed8; }
+
+    .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+    .tab-btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; background: #e2e8f0; color: #475569; transition: 0.2s; }
+    .tab-btn.active { background: #1e3a8a; color: #fff; }
+
+    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; margin-bottom: 15px; position: relative; }
+    .card h2 { margin-top: 0; font-size: 1.05rem; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 12px; }
+
+    .rate-box { display: flex; justify-content: space-between; align-items: center; background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px; border-radius: 8px; margin-bottom: 15px; gap: 10px; flex-wrap: wrap; }
+    .rate-item { text-align: center; flex: 1; min-width: 130px; }
+    .rate-label { font-size: 0.75rem; color: #1e40af; font-weight: 700; text-transform: uppercase; }
+    .rate-value { font-size: 1.15rem; font-weight: 800; color: #1e3a8a; margin-top: 2px; }
+
+    .form-group { margin-bottom: 12px; position: relative; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; }
+    .form-group input:focus, .form-group select:focus { outline: none; border-color: #2563eb; }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .phone-wrap { display: flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; overflow: hidden; }
+    .phone-prefix { background: #e2e8f0; color: #334155; font-weight: 700; padding: 10px; font-size: 0.95rem; user-select: none; }
+    .phone-wrap input { border: none; border-radius: 0; flex: 1; padding: 10px; font-size: 0.95rem; outline: none; }
+
+    .dropdown-list { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-top: none; border-radius: 0 0 8px 8px; max-height: 210px; overflow-y: auto; z-index: 60; box-shadow: 0 8px 16px rgba(0,0,0,0.12); display: none; }
+    .dropdown-item { padding: 10px 12px; cursor: pointer; font-size: 0.9rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
+    .dropdown-item:hover { background: #eff6ff; }
+    .dropdown-sub { font-size: 0.75rem; color: #64748b; }
+
+    .scan-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    .scan-bar input { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
+    .btn-scan { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn-scan:hover { background: #115e59; }
+    .btn-lookup { background: #1e40af; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-weight: 700; cursor: pointer; }
+
+    #scanner-wrapper { display: none; margin-bottom: 12px; border: 2px solid #0f766e; border-radius: 10px; overflow: hidden; background: #000; }
+    #reader { width: 100%; }
+    .scanner-controls { display: flex; justify-content: space-between; padding: 8px; background: #111827; gap: 8px; }
+    .scanner-controls button { flex: 1; padding: 8px; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; }
+
+    .status-bar { font-size: 0.82rem; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; display: none; font-weight: 600; }
+    .status-found { display: block; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .status-new { display: block; background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+
+    .pvp-preview { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pvp-metric { text-align: center; flex: 1; min-width: 90px; }
+    .pvp-metric small { display: block; font-size: 0.72rem; color: #166534; font-weight: 700; }
+    .pvp-metric strong { font-size: 1rem; color: #14532d; }
+
+    .btn-iva-toggle { width: 100%; padding: 10px; border-radius: 8px; font-size: 0.9rem; font-weight: 800; cursor: pointer; border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; transition: 0.15s; }
+    .btn-iva-toggle.exento { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+
+    .btn-add-item { width: 100%; padding: 10px; background: #0284c7; color: #fff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; margin-bottom: 10px; }
+    .btn-add-item:hover { background: #0369a1; }
+
+    .items-list { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin-bottom: 12px; max-height: 230px; overflow-y: auto; }
+    .detalle-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 6px; border-bottom: 1px dashed #e2e8f0; font-size: 0.85rem; gap: 8px; }
+    .detalle-row:last-child { border-bottom: none; }
+    .detalle-row.editing-item { background: #fef9c3; border-radius: 6px; }
+
+    .tax-summary { background: #f1f5f9; border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.85rem; }
+    .tax-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .tax-row:last-child { margin-bottom: 0; font-weight: 700; color: #0f172a; }
+
+    .btn-primary { width: 100%; padding: 12px; background: #16a34a; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .btn-primary:hover { background: #15803d; }
+
+    .btn-secondary { padding: 8px 12px; background: #e2e8f0; color: #1e293b; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+    .btn-secondary:hover { background: #cbd5e1; }
+
+    .edit-banner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.85rem; font-weight: 700; }
+
+    .filter-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .filter-btn { flex: 1; min-width: 140px; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-weight: 700; font-size: 0.82rem; cursor: pointer; }
+    .filter-btn.active { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+
+    .invoice-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; gap: 8px; }
+    .invoice-row:last-child { border-bottom: none; }
+    .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .bg-pending { background: #fef08a; color: #854d0e; }
+    .bg-paid { background: #bbf7d0; color: #166534; }
+
+    .actions-group { display: flex; gap: 5px; align-items: center; margin-top: 4px; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-pay-action { background: #2563eb; color: #fff; border: none; padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .btn-edit-action { background: #f59e0b; color: #fff; border: none; padding: 6px 9px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .btn-edit-item { background: #e0f2fe; color: #0369a1; border: none; padding: 4px 7px; border-radius: 5px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .btn-ws-action { background: #25D366; color: #fff; border: none; padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .btn-delete-action { background: #ef4444; color: #fff; border: none; padding: 6px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .btn-copy { background: #e2e8f0; border: none; border-radius: 4px; padding: 2px 6px; font-size: 0.75rem; cursor: pointer; margin-left: 4px; color: #334155; font-weight: 700; }
+
+    .summary-box { background: #1e293b; color: #fff; padding: 15px; border-radius: 10px; margin-top: 10px; }
+    .summary-line { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.95rem; gap: 10px; }
+    .summary-line:last-child { margin-bottom: 0; border-top: 1px solid #334155; padding-top: 8px; font-weight: 700; color: #4ade80; }
+    .loading { text-align: center; padding: 20px; color: #64748b; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Control de Facturas, Proveedores y PVP</h1>
+      <p>Gestión de Cuentas por Pagar, Escáner de Códigos y Cálculo de PVP</p>
+    </header>
+
+    <div class="cloud-bar">
+      <span id="cloud-status">☁️ Firestore: Conectando...</span>
+      <button type="button" class="btn-cloud" onclick="subirDatosLocalesANube(true)">⬆️ Subir datos de este equipo</button>
+    </div>
+
+    <div id="loading-api" class="loading">Conectando con servicio BCV...</div>
+
+    <div id="main-content" style="display: none;">
+      <div class="rate-box">
+        <div class="rate-item">
+          <div class="rate-label" id="tasa-titulo">BCV Hoy</div>
+          <div class="rate-value"><span id="price-bcv">0.00</span> Bs</div>
+        </div>
+        <div class="rate-item">
+          <div class="rate-label">Tasa Aplicada</div>
+          <input type="number" id="custom-rate" step="0.01" placeholder="Ej: 45.50" style="width:110px; padding:6px; border-radius:6px; border:1px solid #93c5fd; font-weight:700; text-align:center;" />
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button id="tab-btn-reg" class="tab-btn active" onclick="switchTab('reg-tab', this)">Nueva Factura</button>
+        <button id="tab-btn-list" class="tab-btn" onclick="switchTab('list-tab', this)">Cuentas por Pagar</button>
+      </div>
+
+      <div id="reg-tab">
+        <div id="edit-banner" class="edit-banner">
+          <span id="edit-banner-text">✏️ Editando factura</span>
+          <button type="button" class="btn-secondary" onclick="cancelarEdicionFactura()">Cancelar edición</button>
+        </div>
+
+        <div class="card">
+          <h2>1. Datos del Proveedor y Factura</h2>
+          <div class="form-group">
+            <label for="prov-name">Nombre del Proveedor</label>
+            <input type="text" id="prov-name" placeholder="Escribe o selecciona un proveedor..." autocomplete="off" />
+            <div id="prov-dropdown" class="dropdown-list"></div>
+          </div>
+
+          <div class="row-2">
+            <div class="form-group">
+              <label for="prov-rif">RIF</label>
+              <input type="text" id="prov-rif" placeholder="Ej: J-12345678-9" />
+            </div>
+            <div class="form-group">
+              <label for="prov-phone">WhatsApp (Venezuela)</label>
+              <div class="phone-wrap">
+                <span class="phone-prefix">+58</span>
+                <input type="tel" id="prov-phone" placeholder="4121234567" maxlength="11" />
+              </div>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="form-group">
+              <label for="bill-number">N.° de Factura</label>
+              <input type="text" id="bill-number" placeholder="Ej: 0004582" />
+            </div>
+            <div class="form-group">
+              <label for="bill-control">N.° de Control</label>
+              <input type="text" id="bill-control" placeholder="Ej: 00-129843" />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="form-group">
+              <label for="bill-date">Fecha de Emisión</label>
+              <input type="date" id="bill-date" />
+            </div>
+            <div class="form-group">
+              <label for="bill-condition">Condición de Pago</label>
+              <select id="bill-condition" onchange="actualizarTextoBotonGuardar()">
+                <option value="Crédito">Crédito (Pendiente por pagar)</option>
+                <option value="Contado">Contado (Cancelada al registrar)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Escáner de Código de Barras y Cálculo de PVP</h2>
+
+          <div class="scan-bar">
+            <input type="text" id="prod-code" placeholder="Código de barras (EAN/UPC/Code128)" onkeydown="if(event.key==='Enter'){event.preventDefault();buscarProductoPorCodigo();}" />
+            <button type="button" class="btn-lookup" onclick="buscarProductoPorCodigo()">Buscar</button>
+            <button type="button" class="btn-scan" onclick="iniciarEscaner()">📷 Escanear</button>
+          </div>
+
+          <div id="scanner-wrapper">
+            <div id="reader"></div>
+            <div class="scanner-controls">
+              <button type="button" style="background:#f59e0b;color:#fff;" onclick="alternarLinterna()">🔦 Linterna</button>
+              <button type="button" style="background:#ef4444;color:#fff;" onclick="detenerEscaner()">✖ Cerrar Cámara</button>
+            </div>
+          </div>
+
+          <div id="status-bar" class="status-bar"></div>
+
+          <div class="form-group">
+            <label for="prod-name">Nombre del Producto (busca o escribe)</label>
+            <input type="text" id="prod-name" placeholder="Escribe nombre o código para buscar..." autocomplete="off" oninput="filtrarSugerenciasProducto()" onfocus="filtrarSugerenciasProducto()" />
+            <div id="prod-dropdown" class="dropdown-list"></div>
+          </div>
+
+          <div class="row-3">
+            <div class="form-group">
+              <label for="prod-cost">Compra Unit. ($)</label>
+              <input type="number" id="prod-cost" step="0.01" placeholder="0.00" oninput="calcularPVP()" />
+            </div>
+            <div class="form-group">
+              <label for="prod-qty">Cantidad</label>
+              <input type="number" id="prod-qty" step="0.01" min="0" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="btn-iva-toggle">Tipo de Impuesto</label>
+              <input type="hidden" id="prod-iva" value="16" />
+              <button type="button" id="btn-iva-toggle" class="btn-iva-toggle" onclick="alternarIVA()">IVA 16%</button>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="form-group">
+              <label for="prod-margin">% Ganancia Deseada</label>
+              <select id="prod-margin" onchange="calcularPVP()">
+                <option value="20">20%</option>
+                <option value="25">25%</option>
+                <option value="30" selected>30%</option>
+                <option value="35">35%</option>
+                <option value="40">40%</option>
+                <option value="50">50%</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="prod-pvp">PVP Calculado ($)</label>
+              <input type="number" id="prod-pvp" step="0.01" placeholder="0.00" />
+            </div>
+          </div>
+
+          <div class="pvp-preview">
+            <div class="pvp-metric">
+              <small>IVA Unit.</small>
+              <strong id="preview-iva">$0.00</strong>
+            </div>
+            <div class="pvp-metric">
+              <small>Ganancia Unit.</small>
+              <strong id="preview-gain">$0.00</strong>
+            </div>
+            <div class="pvp-metric">
+              <small>PVP Sugerido</small>
+              <strong id="preview-pvp">$0.00</strong>
+            </div>
+          </div>
+
+          <button type="button" id="btn-add-item" class="btn-add-item" onclick="agregarItemFactura()">➕ Agregar Ítem a la Factura</button>
+          <button type="button" id="btn-cancel-item" class="btn-secondary" style="width:100%; margin-bottom:10px; display:none;" onclick="cancelarEdicionItem()">Cancelar Edición de Ítem</button>
+
+          <div id="items-factura-list" class="items-list">
+            <div style="font-size:0.8rem;color:#64748b;text-align:center;">Sin productos agregados a esta factura (puedes agregar ítems o escribir el monto directo).</div>
+          </div>
+
+          <div class="tax-summary">
+            <div class="tax-row"><span>Base Imponible (IVA 16%):</span><span id="sum-base">$0.00</span></div>
+            <div class="tax-row"><span>Monto Exento (0%):</span><span id="sum-exento">$0.00</span></div>
+            <div class="tax-row"><span>Total IVA (16%):</span><span id="sum-iva">$0.00</span></div>
+          </div>
+
+          <div class="form-group">
+            <label for="bill-usd">Total Factura ($ USD)</label>
+            <input type="number" id="bill-usd" step="0.01" placeholder="0.00" />
+          </div>
+
+          <button type="button" id="btn-save" class="btn-primary" onclick="registrarFactura()">Registrar Factura</button>
+        </div>
+
+        <div class="card">
+          <h2 id="titulo-historial-tab1">Últimas 3 Facturas Registradas</h2>
+          <div id="last-invoices"></div>
+        </div>
+      </div>
+
+      <div id="list-tab" style="display: none;">
+        <div class="card">
+          <h2>Filtrar por Fecha de Emisión</h2>
+          <div class="form-group">
+            <label for="search-date">Seleccionar Fecha</label>
+            <input type="date" id="search-date" />
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <button id="btn-filter-all" class="filter-btn" onclick="cambiarFiltroEstatus('TODAS')">Ver Todas las Cuentas</button>
+          <button id="btn-filter-pending" class="filter-btn" onclick="cambiarFiltroEstatus('PENDIENTES')">Ver Cuentas Pendientes</button>
+        </div>
+
+        <div class="card">
+          <h2 id="titulo-facturas-dia">Facturas del Día</h2>
+          <div id="day-invoices-list"></div>
+        </div>
+
+        <div id="contenedor-global-dinamico" class="card" style="display:none;">
+          <h2 id="titulo-seccion-control">Historial Global</h2>
+          <div id="global-filtered-list"></div>
+        </div>
+
+        <div class="summary-box">
+          <div class="summary-line">
+            <span id="total-day-usd">Compromiso Diario: $0.00</span>
+          </div>
+          <div class="summary-line">
+            <span>Ahorro Proyectado por Pago Anticipado:</span>
+            <span id="proj-savings">$0.00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial';
+    const STORAGE_PROVEEDORES = 'bodega_proveedores_v2';
+    const STORAGE_DIR_PROVEEDORES = 'bodega_dir_proveedores_v1';
+    const STORAGE_INVENTARIO = 'bodega_inventario_v1';
+    const STORAGE_DICCIONARIO = 'bodega_diccionario_codigos_v1';
+    const STORAGE_TASA_BODEGA = 'bodega_tasa_bcv_v1';
+    const FIRESTORE_DOC_PATH = ['bodega', 'estado_principal'];
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBMM3gjZ2rLrypN0f4CmCAnZ-3AsXtrXBA",
+      authDomain: "bodega-web-bd89a.firebaseapp.com",
+      projectId: "bodega-web-bd89a",
+      storageBucket: "bodega-web-bd89a.firebasestorage.app",
+      messagingSenderId: "239809054660",
+      appId: "1:239809054660:web:0682b5dc7d9015e4b24691",
+      measurementId: "G-6PXSL2MMW4"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    const RESPALDO_BODEGA_INICIAL = {
+      tasaBCV: 256.83,
+      inventario: {
+        "759144600500": { "codigo": "759144600500", "nombre": "Lady Speed Stick 9gr", "cantidad": 132, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7707183664311": { "codigo": "7707183664311", "nombre": "Jabón en polvo ultrex 500gr", "cantidad": 17, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7597597003017": { "codigo": "7597597003017", "nombre": "Jabón en polvo alive 500gr", "cantidad": 1, "precio": 1.7, "actualizado": "6/12/2026" },
+        "7597597003000": { "codigo": "7597597003000", "nombre": "Jabón en polvo alive 1kg", "cantidad": 4, "precio": 3.3, "actualizado": "6/12/2026" },
+        "7707839188024": { "codigo": "7707839188024", "nombre": "Jabón ultrex verde 500gr", "cantidad": 17, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7704269499256": { "codigo": "7704269499256", "nombre": "Crema lava loza 500gr", "cantidad": 3, "precio": 2.7, "actualizado": "6/12/2026" },
+        "7702826000044": { "codigo": "7702826000044", "nombre": "Jabón especial jirafa 250gr", "cantidad": 19, "precio": 1.1, "actualizado": "6/12/2026" },
+        "7702031414346": { "codigo": "7702031414346", "nombre": "Jabón johnsons 110gr", "cantidad": 1, "precio": 1.5, "actualizado": "6/12/2026" },
+        "7702310024013": { "codigo": "7702310024013", "nombre": "Jabón le fragance 100gr", "cantidad": 5, "precio": 1, "actualizado": "6/12/2026" },
+        "7590005162412": { "codigo": "7590005162412", "nombre": "Jabón every night 110gr", "cantidad": 4, "precio": 2.9, "actualizado": "6/12/2026" },
+        "742000032086": { "codigo": "742000032086", "nombre": "Jabón lak", "cantidad": 6, "precio": 1, "actualizado": "6/12/2026" },
+        "7702826100508": { "codigo": "7702826100508", "nombre": "Jabón rombo", "cantidad": 8, "precio": 0.9, "actualizado": "6/12/2026" },
+        "598191003158": { "codigo": "598191003158", "nombre": "Jabón en polvo alive detergente 1kg", "cantidad": 2, "precio": 3.3, "actualizado": "6/12/2026" },
+        "7707305120091": { "codigo": "7707305120091", "nombre": "Cepillo de ropa", "cantidad": 2, "precio": 3.6, "actualizado": "6/12/2026" },
+        "7509546683836": { "codigo": "7509546683836", "nombre": "Fabuloso 180ml", "cantidad": 9, "precio": 2, "actualizado": "6/12/2026" },
+        "7509546676029": { "codigo": "7509546676029", "nombre": "Suavitel 180ml", "cantidad": 11, "precio": 1, "actualizado": "6/12/2026" },
+        "020": { "codigo": "020", "nombre": "Fashion hair band", "cantidad": 9, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7593403210001": { "codigo": "7593403210001", "nombre": "Silicón líquido 30 ml", "cantidad": 2, "precio": 0, "actualizado": "6/12/2026" },
+        "7593403210003": { "codigo": "7593403210003", "nombre": "Silicón líquido 100 ml", "cantidad": 2, "precio": 0, "actualizado": "6/12/2026" },
+        "7597596635103": { "codigo": "7597596635103", "nombre": "Marcador permanente Apolo", "cantidad": 6, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7591163100018": { "codigo": "7591163100018", "nombre": "Lápiz mongol", "cantidad": 13, "precio": 0.4, "actualizado": "6/12/2026" },
+        "6970673700016": { "codigo": "6970673700016", "nombre": "Corrector", "cantidad": 1, "precio": 1, "actualizado": "6/12/2026" },
+        "021": { "codigo": "021", "nombre": "Tirro blanco", "cantidad": 1, "precio": 3.7, "actualizado": "6/12/2026" },
+        "759374310046": { "codigo": "759374310046", "nombre": "Saca puntas", "cantidad": 1, "precio": 1, "actualizado": "6/12/2026" },
+        "7861000160711": { "codigo": "7861000160711", "nombre": "Ganchos mushee", "cantidad": 1, "precio": 1, "actualizado": "6/12/2026" },
+        "7591224004217": { "codigo": "7591224004217", "nombre": "Plagatox", "cantidad": 16, "precio": 1.7, "actualizado": "6/12/2026" },
+        "7501032915582": { "codigo": "7501032915582", "nombre": "Baigon espirales", "cantidad": 15, "precio": 0.8, "actualizado": "6/12/2026" },
+        "8844400025018": { "codigo": "8844400025018", "nombre": "Esponja jabonosa lavaplus", "cantidad": 6, "precio": 1, "actualizado": "6/12/2026" },
+        "7861023845015": { "codigo": "7861023845015", "nombre": "Papel aluminio 8 mt", "cantidad": 2, "precio": 4.5, "actualizado": "6/12/2026" },
+        "022": { "codigo": "022", "nombre": "Esponja de alambre", "cantidad": 3, "precio": 0.9, "actualizado": "6/12/2026" },
+        "7707303820092": { "codigo": "7707303820092", "nombre": "Esponja multiusos", "cantidad": 14, "precio": 0.8, "actualizado": "6/12/2026" },
+        "5904543091493": { "codigo": "5904543091493", "nombre": "Esponja de alambre acero inoxidable", "cantidad": 2, "precio": 0.8, "actualizado": "6/12/2026" },
+        "7597597002577": { "codigo": "7597597002577", "nombre": "Esponja doble uso aliclean", "cantidad": 8, "precio": 1, "actualizado": "6/12/2026" },
+        "024": { "codigo": "024", "nombre": "Gatarina don Kat 1kg", "cantidad": 16, "precio": 6, "actualizado": "6/12/2026" },
+        "023": { "codigo": "023", "nombre": "Gatarina mirringo 1kg", "cantidad": 11, "precio": 5.5, "actualizado": "6/12/2026" },
+        "025": { "codigo": "025", "nombre": "Perrarina cachorro ringo 1kg", "cantidad": 18, "precio": 3, "actualizado": "6/12/2026" },
+        "026": { "codigo": "026", "nombre": "Perrarina filpo 1kg", "cantidad": 1, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7598669003072": { "codigo": "7598669003072", "nombre": "Papel maple 1 rollo", "cantidad": 13, "precio": 0.6, "actualizado": "6/12/2026" },
+        "7591206285252": { "codigo": "7591206285252", "nombre": "Pepito original (frito lay) 25g", "cantidad": 15, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591206002521": { "codigo": "7591206002521", "nombre": "Doritos Mega Queso (Frito Lay) 45g", "cantidad": 6, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7591206003924": { "codigo": "7591206003924", "nombre": "Cheese Tris (Unknown)", "cantidad": 9, "precio": 1, "actualizado": "7/12/2026" },
+        "7592708000350": { "codigo": "7592708000350", "nombre": "chis kesitos (munchy) 45g", "cantidad": 6, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591039996271": { "codigo": "7591039996271", "nombre": "Flips 120g chocola (Flips)", "cantidad": 3, "precio": 2.2, "actualizado": "7/12/2026" },
+        "7591016206751": { "codigo": "7591016206751", "nombre": "Sazonatodo Maggi 8gr", "cantidad": 48, "precio": 0.23, "actualizado": "7/12/2026" },
+        "7591039505121": { "codigo": "7591039505121", "nombre": "Flips (Flips) 220g", "cantidad": 2, "precio": 3.8, "actualizado": "7/12/2026" },
+        "7591039535012": { "codigo": "7591039535012", "nombre": "Fruty aros (Maizoritos) 240", "cantidad": 3, "precio": 3.4, "actualizado": "7/12/2026" },
+        "7591039725789": { "codigo": "7591039725789", "nombre": "Cereal Maizoritos 240g", "cantidad": 2, "precio": 3.6, "actualizado": "7/12/2026" },
+        "7591039725772": { "codigo": "7591039725772", "nombre": "Azucaradas (Maizoritos) 240", "cantidad": 2, "precio": 3.6, "actualizado": "7/12/2026" },
+        "7591039100050": { "codigo": "7591039100050", "nombre": "Cronch flakes 300g", "cantidad": 5, "precio": 3.4, "actualizado": "7/12/2026" },
+        "7591206003252": { "codigo": "7591206003252", "nombre": "Doritos (Doritos) 150 gr", "cantidad": 5, "precio": 3, "actualizado": "7/12/2026" },
+        "7591206285269": { "codigo": "7591206285269", "nombre": "pepito original 80 gr", "cantidad": 1, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7592708000367": { "codigo": "7592708000367", "nombre": "Chis Kesitos 145 gr", "cantidad": 3, "precio": 2.2, "actualizado": "7/12/2026" },
+        "7591206000381": { "codigo": "7591206000381", "nombre": "Cheesetris 150 gr", "cantidad": 3, "precio": 2.3, "actualizado": "7/12/2026" },
+        "027": { "codigo": "027", "nombre": "Condimentos", "cantidad": 80, "precio": 0.5, "actualizado": "7/12/2026" },
+        "028": { "codigo": "028", "nombre": "Condimentos", "cantidad": 80, "precio": 0.5, "actualizado": "7/12/2026" },
+        "029": { "codigo": "029", "nombre": "Chispas de chocolate 100gr", "cantidad": 19, "precio": 1, "actualizado": "7/12/2026" },
+        "030": { "codigo": "030", "nombre": "Maiz de cotufas 100gr", "cantidad": 5, "precio": 0.7, "actualizado": "7/12/2026" },
+        "7702993051726": { "codigo": "7702993051726", "nombre": "Gomitas Fresitas (Super) 70 g", "cantidad": 2, "precio": 1.4, "actualizado": "7/12/2026" },
+        "8888021200119": { "codigo": "8888021200119", "nombre": "Pilas energizer max AA", "cantidad": 15, "precio": 2.1, "actualizado": "7/12/2026" },
+        "6924565926336": { "codigo": "6924565926336", "nombre": "Afeitadora max3", "cantidad": 33, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7708416000210": { "codigo": "7708416000210", "nombre": "Pega astro glue", "cantidad": 20, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591016206157": { "codigo": "7591016206157", "nombre": "Eche la campesina 400gr", "cantidad": 2, "precio": 8, "actualizado": "7/12/2026" },
+        "7591016205716": { "codigo": "7591016205716", "nombre": "Leche la campesina 800gr", "cantidad": 1, "precio": 15.2, "actualizado": "7/12/2026" },
+        "7591014015133": { "codigo": "7591014015133", "nombre": "Leche campiña 800gr", "cantidad": 3, "precio": 15, "actualizado": "7/12/2026" },
+        "7591002100100": { "codigo": "7591002100100", "nombre": "Crema de Arroz (Primor) 225", "cantidad": 2, "precio": 1.9, "actualizado": "7/12/2026" },
+        "7598001001179": { "codigo": "7598001001179", "nombre": "Leche san Cipriano 400gr", "cantidad": 2, "precio": 8, "actualizado": "7/12/2026" },
+        "7598001001506": { "codigo": "7598001001506", "nombre": "Leche san Cipriano 200gr", "cantidad": 3, "precio": 5.5, "actualizado": "7/12/2026" },
+        "7591016203729": { "codigo": "7591016203729", "nombre": "Cerelac Bolsa Mediana (Nestlé) 400gr", "cantidad": 2, "precio": 9, "actualizado": "7/12/2026" },
+        "7591016204559": { "codigo": "7591016204559", "nombre": "Cerelac 100gr", "cantidad": 8, "precio": 2.4, "actualizado": "7/12/2026" },
+        "7591016204825": { "codigo": "7591016204825", "nombre": "Nestum Trigo Miel 225gr", "cantidad": 3, "precio": 5, "actualizado": "7/12/2026" },
+        "7591098000698": { "codigo": "7591098000698", "nombre": "Don toallin 50hojas", "cantidad": 2, "precio": 2.7, "actualizado": "7/12/2026" },
+        "7598669003140": { "codigo": "7598669003140", "nombre": "Toallin caricias", "cantidad": 1, "precio": 2.7, "actualizado": "7/12/2026" },
+        "7598669003218": { "codigo": "7598669003218", "nombre": "Servilletas maple", "cantidad": 3, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7596273000968": { "codigo": "7596273000968", "nombre": "Toallitas húmedas oki", "cantidad": 3, "precio": 0.9, "actualizado": "7/12/2026" },
+        "7591127123626": { "codigo": "7591127123626", "nombre": "Refresco Coca Cola Scom 2L (Coca-Cola) 2L", "cantidad": 32, "precio": 2, "actualizado": "7/12/2026" },
+        "7591127122520": { "codigo": "7591127122520", "nombre": "Coca-Cola 1,25 retornable", "cantidad": 13, "precio": 1.1, "actualizado": "7/12/2026" },
+        "709862171124": { "codigo": "709862171124", "nombre": "chicha los andes", "cantidad": 2, "precio": 2.1, "actualizado": "7/12/2026" },
+        "7593403004469": { "codigo": "7593403004469", "nombre": "Jugo 250ml los andes", "cantidad": 5, "precio": 0.9, "actualizado": "7/12/2026" },
+        "7591127363503": { "codigo": "7591127363503", "nombre": "Nevada", "cantidad": 9, "precio": 2, "actualizado": "7/12/2026" },
+        "7593965001142": { "codigo": "7593965001142", "nombre": "Yogurt la gran pastora 1lt", "cantidad": 4, "precio": 4.5, "actualizado": "7/12/2026" },
+        "759144600660": { "codigo": "759144600660", "nombre": "Malta 222ml", "cantidad": 43, "precio": 0.6, "actualizado": "7/12/2026" },
+        "7702090071849": { "codigo": "7702090071849", "nombre": "7702090071849 (speed max) 310", "cantidad": 8, "precio": 1.2, "actualizado": "7/12/2026" },
+        "031": { "codigo": "031", "nombre": "Refresco retornable350 ml", "cantidad": 15, "precio": 0.6, "actualizado": "7/12/2026" },
+        "7591031001980": { "codigo": "7591031001980", "nombre": "Minalba 600 ml (Pepsi) 600", "cantidad": 19, "precio": 1.1, "actualizado": "7/12/2026" },
+        "7593965000442": { "codigo": "7593965000442", "nombre": "Yogurt 400ml la gran pastora", "cantidad": 3, "precio": 2.5, "actualizado": "7/12/2026" },
+        "7591127104540": { "codigo": "7591127104540", "nombre": "Coca-Cola pet 355", "cantidad": 8, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7592661002804": { "codigo": "7592661002804", "nombre": "Jugo Justy 400ml", "cantidad": 8, "precio": 0.5, "actualizado": "7/12/2026" },
+        "7598848000335": { "codigo": "7598848000335", "nombre": "Sun cola 400ml", "cantidad": 16, "precio": 0.5, "actualizado": "7/12/2026" },
+        "7599569001175": { "codigo": "7599569001175", "nombre": "Jugo fruton 400ml", "cantidad": 5, "precio": 0.5, "actualizado": "7/12/2026" },
+        "709862421151": { "codigo": "709862421151", "nombre": "Leche pasteurizada (Los andes) 1,8 l", "cantidad": 2, "precio": 5, "actualizado": "7/12/2026" },
+        "7591493000040": { "codigo": "7591493000040", "nombre": "Leche de galón sur del lago 1.8 lt", "cantidad": 2, "precio": 5, "actualizado": "7/12/2026" },
+        "7598328062075": { "codigo": "7598328062075", "nombre": "Leche improlac 900lt", "cantidad": 5, "precio": 2.8, "actualizado": "7/12/2026" },
+        "7591210000209": { "codigo": "7591210000209", "nombre": "Leche Descremada (Purisima) 1 l", "cantidad": 6, "precio": 3, "actualizado": "7/12/2026" },
+        "7593965000602": { "codigo": "7593965000602", "nombre": "Leche la gran pastora de bolsa líquida", "cantidad": 6, "precio": 1.6, "actualizado": "7/12/2026" },
+        "7598848000663": { "codigo": "7598848000663", "nombre": "Suntea 1.5lts", "cantidad": 7, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7592661002071": { "codigo": "7592661002071", "nombre": "justy durazno", "cantidad": 19, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7591127123527": { "codigo": "7591127123527", "nombre": "Refresco Coca Cola 1.5l (Coca-Cola) 1.5L", "cantidad": 2, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7891000437223": { "codigo": "7891000437223", "nombre": "Choco Trio (Nescafé)", "cantidad": 2, "precio": 2, "actualizado": "7/12/2026" },
+        "7591016855003": { "codigo": "7591016855003", "nombre": "Savoy (Nestlé)", "cantidad": 9, "precio": 3, "actualizado": "7/12/2026" },
+        "7591016851135": { "codigo": "7591016851135", "nombre": "Savoy Nestlé 30g (Nestlé) 30g", "cantidad": 12, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7591016851609": { "codigo": "7591016851609", "nombre": "Cri cri 123gr", "cantidad": 1, "precio": 5, "actualizado": "7/12/2026" },
+        "7591016851128": { "codigo": "7591016851128", "nombre": "Nestle Chocolate Con Leche 130GRS (Nestlé) 12 SQUARES", "cantidad": 2, "precio": 5, "actualizado": "7/12/2026" },
+        "7591016855690": { "codigo": "7591016855690", "nombre": "Saviy 15gr", "cantidad": 6, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591016161111": { "codigo": "7591016161111", "nombre": "Toronto Chocolate (Savoy Nestle)", "cantidad": 13, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591016854686": { "codigo": "7591016854686", "nombre": "Rikiti (Nestlé) 30 g", "cantidad": 6, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7591016854976": { "codigo": "7591016854976", "nombre": "savoy galak chocolate blanco 30 g", "cantidad": 10, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7591016871089": { "codigo": "7591016871089", "nombre": "Cocosette maxi (Nestlé) 50gr", "cantidad": 6, "precio": 0.9, "actualizado": "7/12/2026" },
+        "7591016855447": { "codigo": "7591016855447", "nombre": "Samba 16gr", "cantidad": 20, "precio": 0.6, "actualizado": "7/12/2026" },
+        "7591016871065": { "codigo": "7591016871065", "nombre": "Susy maxi (Susy) 50gr", "cantidad": 17, "precio": 1, "actualizado": "7/12/2026" },
+        "7613039352151": { "codigo": "7613039352151", "nombre": "Nestlé especialidades", "cantidad": 34, "precio": 0.5, "actualizado": "7/12/2026" },
+        "7702133862861": { "codigo": "7702133862861", "nombre": "Trident (Adams) 10,2g", "cantidad": 18, "precio": 0.7, "actualizado": "7/12/2026" },
+        "7622201776572": { "codigo": "7622201776572", "nombre": "Trident yerbabuena (Mondelez)", "cantidad": 28, "precio": 0.9, "actualizado": "7/12/2026" },
+        "7622201765118": { "codigo": "7622201765118", "nombre": "Trident individual", "cantidad": 138, "precio": 0.1, "actualizado": "7/12/2026" },
+        "7622210427045": { "codigo": "7622210427045", "nombre": "Cherry-Lyptus (Halls) 25.2 g", "cantidad": 22, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7891151042796": { "codigo": "7891151042796", "nombre": "Chicles de tatú", "cantidad": 104, "precio": 0.1, "actualizado": "7/12/2026" },
+        "7861008507938": { "codigo": "7861008507938", "nombre": "Agogo", "cantidad": 41, "precio": 0.3, "actualizado": "7/12/2026" },
+        "7591675010102": { "codigo": "7591675010102", "nombre": "Crema de chocolate (Nucita) 35g", "cantidad": 1, "precio": 1.2, "actualizado": "7/12/2026" },
+        "7702011021915": { "codigo": "7702011021915", "nombre": "Nucita (Colombina)", "cantidad": 11, "precio": 0.5, "actualizado": "7/12/2026" },
+        "7591389001625": { "codigo": "7591389001625", "nombre": "Tronkolate 30 g", "cantidad": 8, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591620020590": { "codigo": "7591620020590", "nombre": "piruetas 20gr", "cantidad": 4, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7702993046418": { "codigo": "7702993046418", "nombre": "Lokinos mini", "cantidad": 6, "precio": 0.7, "actualizado": "7/12/2026" },
+        "7592365109526": { "codigo": "7592365109526", "nombre": "Galletas rellenas", "cantidad": 2, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7591082000307": { "codigo": "7591082000307", "nombre": "Galletas Maria Selecta (Puig) 250 g", "cantidad": 101, "precio": 0.25, "actualizado": "7/12/2026" },
+        "7702354955953": { "codigo": "7702354955953", "nombre": "Frutiño", "cantidad": 66, "precio": 0.5, "actualizado": "7/12/2026" },
+        "7591016855096": { "codigo": "7591016855096", "nombre": "Postre oscuro (Nestlé) 200g", "cantidad": 2, "precio": 5, "actualizado": "7/12/2026" },
+        "7702007085471": { "codigo": "7702007085471", "nombre": "Chocolate (Corona) 200g", "cantidad": 2, "precio": 5, "actualizado": "7/12/2026" },
+        "7591720029615": { "codigo": "7591720029615", "nombre": "Flaquitos", "cantidad": 11, "precio": 0.6, "actualizado": "7/12/2026" },
+        "7594986007373": { "codigo": "7594986007373", "nombre": "Ositos", "cantidad": 7, "precio": 0.3, "actualizado": "7/12/2026" },
+        "7591389000932": { "codigo": "7591389000932", "nombre": "Tronkolate", "cantidad": 8, "precio": 0.8, "actualizado": "7/12/2026" },
+        "054228107119": { "codigo": "054228107119", "nombre": "Galleta de Soda 240 g", "cantidad": 103, "precio": 0.25, "actualizado": "7/12/2026" },
+        "7896022207052": { "codigo": "7896022207052", "nombre": "Galleta chocolate (Renata) 112g", "cantidad": 8, "precio": 0.8, "actualizado": "7/12/2026" },
+        "7707355054346": { "codigo": "7707355054346", "nombre": "Noxpirin sobre", "cantidad": 17, "precio": 1.4, "actualizado": "7/12/2026" },
+        "7707355053332": { "codigo": "7707355053332", "nombre": "Noxpirin pastilla", "cantidad": 58, "precio": 1, "actualizado": "7/12/2026" },
+        "7592340000275": { "codigo": "7592340000275", "nombre": "Wiki wiki", "cantidad": 20, "precio": 1.3, "actualizado": "7/12/2026" },
+        "813333013841": { "codigo": "813333013841", "nombre": "Jeringa", "cantidad": 36, "precio": 0.3, "actualizado": "7/12/2026" },
+        "7593567000697": { "codigo": "7593567000697", "nombre": "Recolector de orina", "cantidad": 6, "precio": 0.3, "actualizado": "7/12/2026" },
+        "7595651000057": { "codigo": "7595651000057", "nombre": "Recolector de eses", "cantidad": 28, "precio": 0.3, "actualizado": "7/12/2026" },
+        "7702123006787": { "codigo": "7702123006787", "nombre": "alka seltzer", "cantidad": 43, "precio": 1, "actualizado": "7/12/2026" },
+        "6937697710018": { "codigo": "6937697710018", "nombre": "Vaporub", "cantidad": 10, "precio": 2, "actualizado": "7/12/2026" },
+        "7703038040293": { "codigo": "7703038040293", "nombre": "acetaminofén (pastilla)", "cantidad": 23, "precio": 1, "actualizado": "7/12/2026" },
+        "7703038961512": { "codigo": "7703038961512", "nombre": "Loratadina", "cantidad": 12, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7703038940210": { "codigo": "7703038940210", "nombre": "Diclofenaco", "cantidad": 3, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7703038044666": { "codigo": "7703038044666", "nombre": "Ibuprofeno", "cantidad": 28, "precio": 1.5, "actualizado": "7/12/2026" },
+        "7593255000244": { "codigo": "7593255000244", "nombre": "Alcohol", "cantidad": 11, "precio": 1.8, "actualizado": "7/12/2026" },
+        "032": { "codigo": "032", "nombre": "Velas grandes", "cantidad": 34, "precio": 0.46, "actualizado": "7/12/2026" },
+        "7707297960125": { "codigo": "7707297960125", "nombre": "Velón 0", "cantidad": 19, "precio": 1.4, "actualizado": "7/12/2026" },
+        "7707297960057": { "codigo": "7707297960057", "nombre": "Velón 2", "cantidad": 12, "precio": 3, "actualizado": "7/12/2026" },
+        "7707297960095": { "codigo": "7707297960095", "nombre": "Velón 8", "cantidad": 1, "precio": 7, "actualizado": "7/12/2026" },
+        "7786660113849": { "codigo": "7786660113849", "nombre": "Rollo punto", "cantidad": 4, "precio": 5, "actualizado": "7/12/2026" },
+        "033": { "codigo": "033", "nombre": "Talco", "cantidad": 2, "precio": 2.3, "actualizado": "7/12/2026" },
+        "7591224002862": { "codigo": "7591224002862", "nombre": "Plagatox rata", "cantidad": 2, "precio": 4, "actualizado": "7/12/2026" },
+        "6977646350070": { "codigo": "6977646350070", "nombre": "Palillo", "cantidad": 2, "precio": 1.5, "actualizado": "7/12/2026" },
+        "034": { "codigo": "034", "nombre": "Lentejas 1kg", "cantidad": 3, "precio": 2.2, "actualizado": "7/12/2026" },
+        "035": { "codigo": "035", "nombre": "Caraotas 1kg", "cantidad": 6, "precio": 2.2, "actualizado": "7/12/2026" },
+        "036": { "codigo": "036", "nombre": "Panela", "cantidad": 9, "precio": 1.7, "actualizado": "7/12/2026" },
+        "037": { "codigo": "037", "nombre": "Arepa trigo", "cantidad": 2, "precio": 1.6, "actualizado": "7/12/2026" },
+        "038": { "codigo": "038", "nombre": "Paledonia", "cantidad": 10, "precio": 5, "actualizado": "7/12/2026" },
+        "7999992790606": { "codigo": "7999992790606", "nombre": "Carbón", "cantidad": 10, "precio": 5, "actualizado": "7/12/2026" },
+        "7707323130324": { "codigo": "7707323130324", "nombre": "Saltitacos", "cantidad": 14, "precio": 0.7, "actualizado": "7/12/2026" },
+        "039": { "codigo": "039", "nombre": "Queso ahumado", "cantidad": 61.3, "precio": 9.6, "actualizado": "7/12/2026" },
+        "745222686013": { "codigo": "745222686013", "nombre": "Velón 4", "cantidad": 3, "precio": 3.6, "actualizado": "9/12/2026" },
+        "7590005007454": { "codigo": "7590005007454", "nombre": "Shampoo Drene 18cm3", "cantidad": 12, "precio": 0.6, "actualizado": "9/12/2026" },
+        "7896041154016": { "codigo": "7896041154016", "nombre": "Guisantes oderich 309g", "cantidad": 6, "precio": 1.18, "actualizado": "9/12/2026" },
+        "7707271389386": { "codigo": "7707271389386", "nombre": "Limpiapisos Victory 1L", "cantidad": 2, "precio": 2.4, "actualizado": "9/12/2026" },
+        "7707271382264": { "codigo": "7707271382264", "nombre": "Limpiapisos Bicarbonato Victory 1L", "cantidad": 2, "precio": 2.58, "actualizado": "9/12/2026" },
+        "7595122001927": { "codigo": "7595122001927", "nombre": "Sardina Mar bonita 170gr", "cantidad": 30, "precio": 1, "actualizado": "5/12/2026" },
+        "7591004300164": { "codigo": "7591004300164", "nombre": "Sardina margarita aceite vegetal 170gr", "cantidad": 5, "precio": 1.4, "actualizado": "5/12/2026" },
+        "7598001001018": { "codigo": "7598001001018", "nombre": "Sardina San cipriano 125gr", "cantidad": 10, "precio": 1.4, "actualizado": "5/12/2026" },
+        "7591072003622": { "codigo": "7591072003622", "nombre": "Diablitos (UNDERWOOD) 115 g", "cantidad": 2, "precio": 3.6, "actualizado": "5/12/2026" },
+        "591000001598": { "codigo": "591000001598", "nombre": "Diablitos 100gr", "cantidad": 5, "precio": 3.3, "actualizado": "5/12/2026" },
+        "7591002700010": { "codigo": "7591002700010", "nombre": "atún en aceite vegetal (polar) 98g", "cantidad": 5, "precio": 3.1, "actualizado": "5/12/2026" },
+        "7597963000237": { "codigo": "7597963000237", "nombre": "Atun new Pesca 170gr", "cantidad": 4, "precio": 2.6, "actualizado": "5/12/2026" },
+        "7593251000279": { "codigo": "7593251000279", "nombre": "Atún (Eveba) 170gr", "cantidad": 2, "precio": 2.5, "actualizado": "5/12/2026" },
+        "7591473005249": { "codigo": "7591473005249", "nombre": "Arroz premiun (Mary) 900gr", "cantidad": 8, "precio": 1.5, "actualizado": "5/12/2026" },
+        "7592498220457": { "codigo": "7592498220457", "nombre": "Arroz (Santoni) 900gr", "cantidad": 15, "precio": 1.1, "actualizado": "5/12/2026" },
+        "7591473005355": { "codigo": "7591473005355", "nombre": "Arroz mary superior 900gr", "cantidad": 2, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7591473005362": { "codigo": "7591473005362", "nombre": "Arroz tradicional (Mary) 900g", "cantidad": 6, "precio": 1.3, "actualizado": "5/12/2026" },
+        "7591002200145": { "codigo": "7591002200145", "nombre": "Harina pan (pan)", "cantidad": 15, "precio": 1.39, "actualizado": "5/12/2026" },
+        "7591827031511": { "codigo": "7591827031511", "nombre": "Harina de maiz blanca (Lucharepa) 1kg", "cantidad": 8, "precio": 1.1, "actualizado": "5/12/2026" },
+        "7591473005393": { "codigo": "7591473005393", "nombre": "Harina de maíz blanco (Mary) 900g", "cantidad": 5, "precio": 1.4, "actualizado": "5/12/2026" },
+        "7591104101104": { "codigo": "7591104101104", "nombre": "Harina de maiz blanco 1 kg", "cantidad": 1, "precio": 1.2, "actualizado": "5/12/2026" },
+        "7591104000216": { "codigo": "7591104000216", "nombre": "Harina juana 900gr", "cantidad": 33, "precio": 1.2, "actualizado": "5/12/2026" },
+        "7596329000270": { "codigo": "7596329000270", "nombre": "Harina mikasa 900gr", "cantidad": 20, "precio": 1.2, "actualizado": "5/12/2026" },
+        "5395704000209": { "codigo": "5395704000209", "nombre": "Harina de trigo robin hood 900gr", "cantidad": 14, "precio": 2.1, "actualizado": "5/12/2026" },
+        "7597417000707": { "codigo": "7597417000707", "nombre": "Harina de trigo leudante (Mary) 900g", "cantidad": 10, "precio": 2.1, "actualizado": "5/12/2026" },
+        "001": { "codigo": "001", "nombre": "Harina todo uso detallada 1kg", "cantidad": 49, "precio": 1.2, "actualizado": "5/12/2026" },
+        "002": { "codigo": "002", "nombre": "Harina de trigo criolla 1kg", "cantidad": 18, "precio": 1.4, "actualizado": "5/12/2026" },
+        "003": { "codigo": "003", "nombre": "Mini fo 3 tiros", "cantidad": 70, "precio": 1.4, "actualizado": "5/12/2026" },
+        "7595159000351": { "codigo": "7595159000351", "nombre": "Sal refinada (Bahia) 1kg", "cantidad": 8, "precio": 1.8, "actualizado": "5/12/2026" },
+        "7593575001129": { "codigo": "7593575001129", "nombre": "Sal Ruby 1 kg", "cantidad": 20, "precio": 0.6, "actualizado": "5/12/2026" },
+        "004": { "codigo": "004", "nombre": "Peines grandes", "cantidad": 4, "precio": 1, "actualizado": "5/12/2026" },
+        "005": { "codigo": "005", "nombre": "Ganchos fashion", "cantidad": 3, "precio": 0.5, "actualizado": "5/12/2026" },
+        "7595826007737": { "codigo": "7595826007737", "nombre": "Maíz dulce (Osole) 280", "cantidad": 8, "precio": 2.1, "actualizado": "5/12/2026" },
+        "4390477000082": { "codigo": "4390477000082", "nombre": "Queso de año 200gr", "cantidad": 4, "precio": 4.2, "actualizado": "5/12/2026" },
+        "7891000107263": { "codigo": "7891000107263", "nombre": "Leche Condensada (Nestlé) 395g", "cantidad": 1, "precio": 4.5, "actualizado": "5/12/2026" },
+        "7613036653404": { "codigo": "7613036653404", "nombre": "Carnation Evaporated Milk nestle (Carnation) 395 g", "cantidad": 1, "precio": 4, "actualizado": "5/12/2026" },
+        "7598986000853": { "codigo": "7598986000853", "nombre": "Leche condensada (Tigo) 395g", "cantidad": 2, "precio": 2.6, "actualizado": "5/12/2026" },
+        "7595826008352": { "codigo": "7595826008352", "nombre": "Guiso de hallacas 500gr", "cantidad": 11, "precio": 3.9, "actualizado": "5/12/2026" },
+        "7595826004293": { "codigo": "7595826004293", "nombre": "compota osole ciruela (O'SOLE BABY) 100gr", "cantidad": 23, "precio": 0.7, "actualizado": "5/12/2026" },
+        "7591016003671": { "codigo": "7591016003671", "nombre": "Nestea (Nestlé)", "cantidad": 15, "precio": 2, "actualizado": "5/12/2026" },
+        "7591016204894": { "codigo": "7591016204894", "nombre": "sopa de pollo con fideos Maggi (Maggi)", "cantidad": 17, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7591016206409": { "codigo": "7591016206409", "nombre": "Cruzado Criollo (Maggi) 50g", "cantidad": 1, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7702354955113": { "codigo": "7702354955113", "nombre": "Del fogon", "cantidad": 7, "precio": 0.1, "actualizado": "5/12/2026" },
+        "719503061028": { "codigo": "719503061028", "nombre": "Vinagre Mavesa (Mavesa) 500cm³", "cantidad": 1, "precio": 1.6, "actualizado": "5/12/2026" },
+        "735745149478": { "codigo": "735745149478", "nombre": "Vinagre mepa 500 lts", "cantidad": 6, "precio": 1, "actualizado": "5/12/2026" },
+        "735745149485": { "codigo": "735745149485", "nombre": "Vinagre kepa 1000 lts", "cantidad": 3, "precio": 2, "actualizado": "5/12/2026" },
+        "7591049002252": { "codigo": "7591049002252", "nombre": "Aceite vatel 800 ml", "cantidad": 3, "precio": 6, "actualizado": "5/12/2026" },
+        "7591049193035": { "codigo": "7591049193035", "nombre": "aceite (vatel) 1l", "cantidad": 3, "precio": 6.2, "actualizado": "5/12/2026" },
+        "7591049220472": { "codigo": "7591049220472", "nombre": "Aceite (Vatel) 500gr", "cantidad": 6, "precio": 3, "actualizado": "5/12/2026" },
+        "7599959000030": { "codigo": "7599959000030", "nombre": "Aceite la pampa 850ml", "cantidad": 9, "precio": 4, "actualizado": "5/12/2026" },
+        "7599959000016": { "codigo": "7599959000016", "nombre": "Aceite pampa 500ml", "cantidad": 1, "precio": 2, "actualizado": "5/12/2026" },
+        "7709958636448": { "codigo": "7709958636448", "nombre": "Aceite ideal 110ml", "cantidad": 6, "precio": 0.8, "actualizado": "5/12/2026" },
+        "7702354955236": { "codigo": "7702354955236", "nombre": "Gelatina frutiño 14gr", "cantidad": 8, "precio": 0.8, "actualizado": "5/12/2026" },
+        "7708922557277": { "codigo": "7708922557277", "nombre": "Crema de leche (Lele) 200g", "cantidad": 5, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7595826007362": { "codigo": "7595826007362", "nombre": "Napolitana osole (Asole) 200g", "cantidad": 8, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7891000005422": { "codigo": "7891000005422", "nombre": "Crema de leche (Nestlé) 300g", "cantidad": 2, "precio": 5.2, "actualizado": "5/12/2026" },
+        "781159340628": { "codigo": "781159340628", "nombre": "Café nolan 200gr", "cantidad": 7, "precio": 3.8, "actualizado": "5/12/2026" },
+        "781159340611": { "codigo": "781159340611", "nombre": "Café kilo 100gr", "cantidad": 20, "precio": 1.9, "actualizado": "5/12/2026" },
+        "7596959000176": { "codigo": "7596959000176", "nombre": "Café brasil 200 gr", "cantidad": 2, "precio": 3.5, "actualizado": "5/12/2026" },
+        "7596959000022": { "codigo": "7596959000022", "nombre": "Café brasil 100gr", "cantidad": 13, "precio": 1.8, "actualizado": "5/12/2026" },
+        "7598864000050": { "codigo": "7598864000050", "nombre": "Café adriano 200gr", "cantidad": 13, "precio": 2.8, "actualizado": "5/12/2026" },
+        "7598864000012": { "codigo": "7598864000012", "nombre": "Café adriani 100gr", "cantidad": 26, "precio": 1.4, "actualizado": "5/12/2026" },
+        "7598805000088": { "codigo": "7598805000088", "nombre": "Café fruto Santo 200gr", "cantidad": 9, "precio": 4, "actualizado": "5/12/2026" },
+        "7596540000455": { "codigo": "7596540000455", "nombre": "Café flor de ARAUCA (Alimentos BOTALON C.A) 200g", "cantidad": 5, "precio": 3.8, "actualizado": "5/12/2026" },
+        "006": { "codigo": "006", "nombre": "Café criollo 100gr", "cantidad": 16, "precio": 1.8, "actualizado": "5/12/2026" },
+        "7595859000088": { "codigo": "7595859000088", "nombre": "Miel de abeja 250gr", "cantidad": 3, "precio": 5.6, "actualizado": "5/12/2026" },
+        "7591836000102": { "codigo": "7591836000102", "nombre": "Salsas de soya 150 ml", "cantidad": 12, "precio": 1.2, "actualizado": "5/12/2026" },
+        "7596148000352": { "codigo": "7596148000352", "nombre": "mayonesa sofia 175g", "cantidad": 8, "precio": 2.1, "actualizado": "5/12/2026" },
+        "7596148000376": { "codigo": "7596148000376", "nombre": "Mayonesa sofia 445gr", "cantidad": 6, "precio": 3.7, "actualizado": "5/12/2026" },
+        "719503030123": { "codigo": "719503030123", "nombre": "Mayonesa (Mavesa) 445 g", "cantidad": 5, "precio": 4.8, "actualizado": "5/12/2026" },
+        "7591141220103": { "codigo": "7591141220103", "nombre": "Mostaza mccormick 185gr", "cantidad": 6, "precio": 2, "actualizado": "5/12/2026" },
+        "709862801113": { "codigo": "709862801113", "nombre": "Pasta de tomate 200gr", "cantidad": 1, "precio": 2, "actualizado": "5/12/2026" },
+        "7591357020627": { "codigo": "7591357020627", "nombre": "Azúcar konfi 1kl", "cantidad": 15, "precio": 1.7, "actualizado": "5/12/2026" },
+        "7591002000288": { "codigo": "7591002000288", "nombre": "Pasta primos pluma 500gr", "cantidad": 3, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591151402216": { "codigo": "7591151402216", "nombre": "Tornillo (Capri) 1kg", "cantidad": 1, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7591151402117": { "codigo": "7591151402117", "nombre": "Pasta Dedal (Capri) 1kg", "cantidad": 2, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7591151402148": { "codigo": "7591151402148", "nombre": "Pasta rigatoni capri 1kg", "cantidad": 1, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7591151412147": { "codigo": "7591151412147", "nombre": "Pasta rogatoni (Capri) 500gr", "cantidad": 2, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591151412215": { "codigo": "7591151412215", "nombre": "Pasta tornillo capri 500gr", "cantidad": 4, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591151412116": { "codigo": "7591151412116", "nombre": "Pasta dedal capri 500gr", "cantidad": 3, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591151274509": { "codigo": "7591151274509", "nombre": "Pasticho capri 250gr", "cantidad": 2, "precio": 1.65, "actualizado": "6/12/2026" },
+        "7591944001077": { "codigo": "7591944001077", "nombre": "Pasta larga ninno 1kg", "cantidad": 4, "precio": 2.5, "actualizado": "6/12/2026" },
+        "522290401034": { "codigo": "522290401034", "nombre": "Pasta larga capri 500gr", "cantidad": 6, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591002000264": { "codigo": "7591002000264", "nombre": "Primor vermicelli (Primor) 500gr", "cantidad": 2, "precio": 1.4, "actualizado": "6/12/2026" },
+        "7591151123401": { "codigo": "7591151123401", "nombre": "Pasta de video capri 250gr", "cantidad": 2, "precio": 1.2, "actualizado": "6/12/2026" },
+        "8801038200026": { "codigo": "8801038200026", "nombre": "Hille dorco", "cantidad": 13, "precio": 0.95, "actualizado": "6/12/2026" },
+        "7709817406304": { "codigo": "7709817406304", "nombre": "Lapicero semi gel offi-esco", "cantidad": 17, "precio": 0.9, "actualizado": "6/12/2026" },
+        "007": { "codigo": "007", "nombre": "Salsas 150gr", "cantidad": 207, "precio": 1, "actualizado": "6/12/2026" },
+        "008": { "codigo": "008", "nombre": "Maizena 100gr", "cantidad": 34, "precio": 0.3, "actualizado": "6/12/2026" },
+        "009": { "codigo": "009", "nombre": "Maní 100gr", "cantidad": 19, "precio": 1.2, "actualizado": "6/12/2026" },
+        "010": { "codigo": "010", "nombre": "Cacao 100gr", "cantidad": 11, "precio": 2.5, "actualizado": "6/12/2026" },
+        "011": { "codigo": "011", "nombre": "Papa fritas 200gr", "cantidad": 13, "precio": 1.3, "actualizado": "6/12/2026" },
+        "012": { "codigo": "012", "nombre": "Today 100gr", "cantidad": 4, "precio": 1.5, "actualizado": "6/12/2026" },
+        "013": { "codigo": "013", "nombre": "Afrecho 200gr", "cantidad": 1, "precio": 0.5, "actualizado": "6/12/2026" },
+        "014": { "codigo": "014", "nombre": "Fósforos refuegos", "cantidad": 74, "precio": 0.26, "actualizado": "6/12/2026" },
+        "640509040158": { "codigo": "640509040158", "nombre": "Yesqueros", "cantidad": 49, "precio": 0.4, "actualizado": "6/12/2026" },
+        "7591206003467": { "codigo": "7591206003467", "nombre": "Cheetos flamin hot", "cantidad": 11, "precio": 1, "actualizado": "6/12/2026" },
+        "7591206001272": { "codigo": "7591206001272", "nombre": "Raquety (Frito Lay)", "cantidad": 25, "precio": 0.6, "actualizado": "6/12/2026" },
+        "7591874000621": { "codigo": "7591874000621", "nombre": "Tom aros de cebolla", "cantidad": 3, "precio": 0.5, "actualizado": "6/12/2026" },
+        "015": { "codigo": "015", "nombre": "Papitas caseras", "cantidad": 24, "precio": 1, "actualizado": "6/12/2026" },
+        "7591084901626": { "codigo": "7591084901626", "nombre": "Lucky nova", "cantidad": 12, "precio": 3.8, "actualizado": "6/12/2026" },
+        "819046032933": { "codigo": "819046032933", "nombre": "Bohem", "cantidad": 4, "precio": 2, "actualizado": "6/12/2026" },
+        "016": { "codigo": "016", "nombre": "Chimo", "cantidad": 120, "precio": 0.7, "actualizado": "6/12/2026" },
+        "017": { "codigo": "017", "nombre": "Cartón de huevos Huevos", "cantidad": 3, "precio": 6, "actualizado": "6/12/2026" },
+        "018": { "codigo": "018", "nombre": "Cubito maggi", "cantidad": 130, "precio": 0.3, "actualizado": "6/12/2026" },
+        "019": { "codigo": "019", "nombre": "Gelatina sin sabor 50gr", "cantidad": 20, "precio": 1.8, "actualizado": "6/12/2026" },
+        "7702045442755": { "codigo": "7702045442755", "nombre": "Desodorante balance men", "cantidad": 14, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7702006203968": { "codigo": "7702006203968", "nombre": "Acondicionador savital 22ml", "cantidad": 82, "precio": 0.6, "actualizado": "6/12/2026" },
+        "7702006204040": { "codigo": "7702006204040", "nombre": "Gelatina ego 80ml", "cantidad": 5, "precio": 1.1, "actualizado": "6/12/2026" },
+        "7702354945404": { "codigo": "7702354945404", "nombre": "Nutri bela 27ml", "cantidad": 101, "precio": 0.8, "actualizado": "6/12/2026" },
+        "6510026424512": { "codigo": "6510026424512", "nombre": "Bombillo 100w", "cantidad": 19, "precio": 1.2, "actualizado": "6/12/2026" },
+        "7591996003883": { "codigo": "7591996003883", "nombre": "Boquilla", "cantidad": 6, "precio": 1, "actualizado": "6/12/2026" },
+        "6510026402725": { "codigo": "6510026402725", "nombre": "Bombillo 9w", "cantidad": 14, "precio": 1.9, "actualizado": "6/12/2026" },
+        "7509546685182": { "codigo": "7509546685182", "nombre": "Crema colgate 3 acción 60ml", "cantidad": 3, "precio": 2.4, "actualizado": "6/12/2026" },
+        "7453038488044": { "codigo": "7453038488044", "nombre": "Interruptor troen", "cantidad": 1, "precio": 1.5, "actualizado": "6/12/2026" },
+        "7891024134702": { "codigo": "7891024134702", "nombre": "Colgate 90gr", "cantidad": 12, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7701021147585": { "codigo": "7701021147585", "nombre": "Pañales winny xg", "cantidad": 23, "precio": 0.6, "actualizado": "6/12/2026" },
+        "4597083004088": { "codigo": "4597083004088", "nombre": "Crema alident 50 gr", "cantidad": 2, "precio": 1.2, "actualizado": "6/12/2026" },
+        "7597257001629": { "codigo": "7597257001629", "nombre": "Crema alident 100gr", "cantidad": 13, "precio": 1.8, "actualizado": "6/12/2026" },
+        "7597597004090": { "codigo": "7597597004090", "nombre": "Crema alident 75gr", "cantidad": 10, "precio": 1.5, "actualizado": "6/12/2026" },
+        "7707199340858": { "codigo": "7707199340858", "nombre": "Pañales babysec g", "cantidad": 7, "precio": 0.6, "actualizado": "6/12/2026" },
+        "4557152122259": { "codigo": "4557152122259", "nombre": "Ligas para cabello bernicegold", "cantidad": 6, "precio": 1, "actualizado": "6/12/2026" },
+        "7702354946425": { "codigo": "7702354946425", "nombre": "Aromas 10gr", "cantidad": 12, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7597597002874": { "codigo": "7597597002874", "nombre": "Cepillo dental alident", "cantidad": 7, "precio": 1.2, "actualizado": "6/12/2026" },
+        "7702354954987": { "codigo": "7702354954987", "nombre": "Aromax 10gr", "cantidad": 28, "precio": 0.5, "actualizado": "6/12/2026" },
+        "6973592003831": { "codigo": "6973592003831", "nombre": "Bernice ligas", "cantidad": 8, "precio": 1.5, "actualizado": "6/12/2026" },
+        "7702425152540": { "codigo": "7702425152540", "nombre": "Toallas note esencial x 8", "cantidad": 2, "precio": 1.8, "actualizado": "6/12/2026" },
+        "7501065922755": { "codigo": "7501065922755", "nombre": "Toallas sanitarias always ultra seca 8und", "cantidad": 1, "precio": 3.3, "actualizado": "6/12/2026" },
+        "7590612198309": { "codigo": "7590612198309", "nombre": "Tuaya wanita", "cantidad": 10, "precio": 1.2, "actualizado": "6/12/2026" },
+        "7590612198316": { "codigo": "7590612198316", "nombre": "Toallas sanitarias de noche x10", "cantidad": 10, "precio": 1.2, "actualizado": "6/12/2026" },
+        "7702425031821": { "codigo": "7702425031821", "nombre": "Kotex individual", "cantidad": 13, "precio": 0.2, "actualizado": "6/12/2026" },
+        "7702425524705": { "codigo": "7702425524705", "nombre": "Note nocturna individual", "cantidad": 11, "precio": 0.5, "actualizado": "6/12/2026" },
+        "7702108850794": { "codigo": "7702108850794", "nombre": "Toallas ellas duo", "cantidad": 8, "precio": 2.5, "actualizado": "6/12/2026" },
+        "7593407000580": { "codigo": "7593407000580", "nombre": "Salchicha Purolomo 2ymedio kg", "cantidad": 2.4, "precio": 5.7, "actualizado": "10/12/2026" },
+        "799192407598": { "codigo": "799192407598", "nombre": "Tocineta ahumada 255gr Majestad", "cantidad": 8, "precio": 3.5, "actualizado": "10/12/2026" },
+        "7598507000287": { "codigo": "7598507000287", "nombre": "Untable Ricci 300gr", "cantidad": 2, "precio": 3.4, "actualizado": "10/12/2026" },
+        "7594005432698": { "codigo": "7594005432698", "nombre": "Chorizo ahumado 35g alimex", "cantidad": 1, "precio": 13.8, "actualizado": "10/12/2026" },
+        "040": { "codigo": "040", "nombre": "Masa lista 500g", "cantidad": 5, "precio": 2, "actualizado": "10/12/2026" },
+        "042": { "codigo": "042", "nombre": "Crema de leche 5kg", "cantidad": 23, "precio": 2.3, "actualizado": "10/12/2026" },
+        "043": { "codigo": "043", "nombre": "Yogurt casero 185g", "cantidad": 5, "precio": 2.1, "actualizado": "10/12/2026" },
+        "7706649199572": { "codigo": "7706649199572", "nombre": "Mantequilla Barra 125g Sabrina", "cantidad": 1, "precio": 0.8, "actualizado": "10/12/2026" },
+        "044": { "codigo": "044", "nombre": "Queso Chiguarero", "cantidad": 10, "precio": 9.2, "actualizado": "10/12/2026" },
+        "045": { "codigo": "045", "nombre": "Leche criolla", "cantidad": 22, "precio": 1.3, "actualizado": "10/12/2026" },
+        "046": { "codigo": "046", "nombre": "Ricotta criolla", "cantidad": 10, "precio": 2, "actualizado": "10/12/2026" },
+        "7594005430106": { "codigo": "7594005430106", "nombre": "Jamón Pierna Alimex 5kg", "cantidad": 5, "precio": 10.4, "actualizado": "10/12/2026" },
+        "047": { "codigo": "047", "nombre": "Mozzarella Bravone 3kg", "cantidad": 3, "precio": 13.8, "actualizado": "10/12/2026" },
+        "7599160000010": { "codigo": "7599160000010", "nombre": "Queso amarillo chargon 3kg", "cantidad": 3, "precio": 14.9, "actualizado": "10/12/2026" },
+        "7594005430083": { "codigo": "7594005430083", "nombre": "Mortadela Maxi Caracas 3300g", "cantidad": 3, "precio": 3.7, "actualizado": "10/12/2026" },
+        "048": { "codigo": "048", "nombre": "Jamón fiambre Milleniun 3600g", "cantidad": 3.85, "precio": 8.5, "actualizado": "10/12/2026" },
+        "049": { "codigo": "049", "nombre": "Mortadela Tapara 3600g Milleniun", "cantidad": 1.8, "precio": 13.5, "actualizado": "10/12/2026" },
+        "944005433572": { "codigo": "944005433572", "nombre": "Mortadela Caracas 1k", "cantidad": 7, "precio": 3.7, "actualizado": "10/12/2026" },
+        "7593407000238": { "codigo": "7593407000238", "nombre": "Mortadela punta de monte 1kg", "cantidad": 5, "precio": 5, "actualizado": "10/12/2026" },
+        "050": { "codigo": "050", "nombre": "Mora 1k", "cantidad": 4, "precio": 3.2, "actualizado": "10/12/2026" },
+        "1071893400030": { "codigo": "1071893400030", "nombre": "Bambis 70gr", "cantidad": 30, "precio": 0.2, "actualizado": "10/12/2026" }
+      }
+    };
+
+    let tasaHoyGlobal = 0;
+    let tasaSeleccionadaGlobal = 0;
+    let proveedores = JSON.parse(localStorage.getItem(STORAGE_PROVEEDORES)) || [];
+    let directorioProveedores = JSON.parse(localStorage.getItem(STORAGE_DIR_PROVEEDORES)) || [];
+    let inventarioBodega = JSON.parse(localStorage.getItem(STORAGE_INVENTARIO)) || {};
+    let diccionarioLocal = JSON.parse(localStorage.getItem(STORAGE_DICCIONARIO)) || {};
+    let itemsFacturaActual = [];
+    let editandoFacturaId = null;
+    let editandoItemIndex = null;
+    let filtroEstatusActual = 'NINGUNO';
+    let html5QrCode = null;
+    let linternaActiva = false;
+    let ignorarSiguienteSnapshot = false;
+
+    function formatoFechaISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function escaparHTML(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function actualizarEstadoNube(texto) {
+      const el = document.getElementById('cloud-status');
+      if (el) el.textContent = texto;
+    }
+
+    function cargarRespaldoEnLocalStorage() {
+      if (!localStorage.getItem(STORAGE_INVENTARIO) || Object.keys(inventarioBodega).length === 0) {
+        inventarioBodega = { ...RESPALDO_BODEGA_INICIAL.inventario };
+        localStorage.setItem(STORAGE_INVENTARIO, JSON.stringify(inventarioBodega));
+      }
+
+      const dicActual = { ...diccionarioLocal };
+      Object.values(RESPALDO_BODEGA_INICIAL.inventario).forEach((prod) => {
+        if (prod && prod.codigo && prod.nombre) {
+          dicActual[prod.codigo] = prod.nombre;
+        }
+      });
+      diccionarioLocal = dicActual;
+      localStorage.setItem(STORAGE_DICCIONARIO, JSON.stringify(diccionarioLocal));
+
+      if (!localStorage.getItem(STORAGE_TASA_BODEGA)) {
+        localStorage.setItem(STORAGE_TASA_BODEGA, String(RESPALDO_BODEGA_INICIAL.tasaBCV));
+      }
+    }
+
+    function guardarEstadoLocal() {
+      localStorage.setItem(STORAGE_PROVEEDORES, JSON.stringify(proveedores));
+      localStorage.setItem(STORAGE_DIR_PROVEEDORES, JSON.stringify(directorioProveedores));
+      localStorage.setItem(STORAGE_INVENTARIO, JSON.stringify(inventarioBodega));
+      localStorage.setItem(STORAGE_DICCIONARIO, JSON.stringify(diccionarioLocal));
+    }
+
+    async function sincronizarEstadoANube(mostrarAlerta = false) {
+      guardarEstadoLocal();
+      try {
+        ignorarSiguienteSnapshot = true;
+        await db.collection(FIRESTORE_DOC_PATH[0]).doc(FIRESTORE_DOC_PATH[1]).set({
+          proveedores,
+          directorioProveedores,
+          inventarioBodega,
+          diccionarioLocal,
+          actualizadoEn: new Date().toISOString()
+        }, { merge: true });
+        actualizarEstadoNube('☁️ Firestore: Sincronizado');
+        if (mostrarAlerta) {
+          alert('Datos subidos a Firebase Firestore. Ya puedes verlos en tus otros equipos.');
+        }
+      } catch (err) {
+        ignorarSiguienteSnapshot = false;
+        actualizarEstadoNube('☁️ Firestore: Sin conexión (local)');
+        if (mostrarAlerta) {
+          alert('No se pudo subir a Firestore. Revisa las reglas de Firestore o tu conexión.');
+        }
+      }
+    }
+
+    async function subirDatosLocalesANube(mostrarAlerta = true) {
+      sincronizarDirectorioProveedores();
+      await sincronizarEstadoANube(mostrarAlerta);
+    }
+
+    function iniciarEscuchaFirestore() {
+      const docRef = db.collection(FIRESTORE_DOC_PATH[0]).doc(FIRESTORE_DOC_PATH[1]);
+      docRef.onSnapshot(
+        (doc) => {
+          if (ignorarSiguienteSnapshot) {
+            ignorarSiguienteSnapshot = false;
+            return;
+          }
+          if (doc.exists) {
+            const data = doc.data() || {};
+            if (Array.isArray(data.proveedores)) {
+              proveedores = data.proveedores;
+              localStorage.setItem(STORAGE_PROVEEDORES, JSON.stringify(proveedores));
+            }
+            if (Array.isArray(data.directorioProveedores)) {
+              directorioProveedores = data.directorioProveedores;
+              localStorage.setItem(STORAGE_DIR_PROVEEDORES, JSON.stringify(directorioProveedores));
+            }
+            if (data.inventarioBodega && typeof data.inventarioBodega === 'object') {
+              inventarioBodega = { ...RESPALDO_BODEGA_INICIAL.inventario, ...data.inventarioBodega };
+              localStorage.setItem(STORAGE_INVENTARIO, JSON.stringify(inventarioBodega));
+            }
+            if (data.diccionarioLocal && typeof data.diccionarioLocal === 'object') {
+              diccionarioLocal = { ...diccionarioLocal, ...data.diccionarioLocal };
+              localStorage.setItem(STORAGE_DICCIONARIO, JSON.stringify(diccionarioLocal));
+            }
+            sincronizarDirectorioProveedores();
+            renderizarTodo();
+            actualizarEstadoNube('☁️ Firestore: En vivo');
+          } else {
+            actualizarEstadoNube('☁️ Firestore: Listo (sin datos aún)');
+          }
+        },
+        () => {
+          actualizarEstadoNube('☁️ Firestore: Revisar reglas/red');
+        }
+      );
+    }
+
+    async function inicializarApp() {
+      cargarRespaldoEnLocalStorage();
+
+      const hoyStr = formatoFechaISO(new Date());
+      const dateInput = document.getElementById('search-date');
+      const billDateInput = document.getElementById('bill-date');
+      dateInput.setAttribute('max', hoyStr);
+      dateInput.value = hoyStr;
+      billDateInput.value = hoyStr;
+
+      const tasaRespaldo = parseFloat(localStorage.getItem(STORAGE_TASA_BODEGA)) || RESPALDO_BODEGA_INICIAL.tasaBCV;
+      tasaHoyGlobal = tasaRespaldo;
+      tasaSeleccionadaGlobal = tasaHoyGlobal;
+      document.getElementById('price-bcv').textContent = tasaHoyGlobal.toFixed(2);
+      document.getElementById('custom-rate').value = tasaHoyGlobal.toFixed(2);
+
+      try {
+        const response = await fetch(API_URL);
+        if (response.ok) {
+          const data = await response.json();
+          if (data && data.promedio) {
+            tasaHoyGlobal = parseFloat(data.promedio);
+            tasaSeleccionadaGlobal = tasaHoyGlobal;
+            document.getElementById('price-bcv').textContent = tasaHoyGlobal.toFixed(2);
+            document.getElementById('custom-rate').value = tasaHoyGlobal.toFixed(2);
+            localStorage.setItem(`tasa_${hoyStr}`, tasaHoyGlobal.toFixed(2));
+          }
+        }
+      } catch (e) {
+        const localHoy = localStorage.getItem(`tasa_${hoyStr}`);
+        if (localHoy) {
+          tasaHoyGlobal = parseFloat(localHoy);
+          tasaSeleccionadaGlobal = tasaHoyGlobal;
+          document.getElementById('price-bcv').textContent = tasaHoyGlobal.toFixed(2);
+          document.getElementById('custom-rate').value = tasaHoyGlobal.toFixed(2);
+        }
+      }
+
+      document.getElementById('loading-api').style.display = 'none';
+      document.getElementById('main-content').style.display = 'block';
+
+      establecerEstadoIVA(16);
+      actualizarTextoBotonGuardar();
+      sincronizarDirectorioProveedores();
+      configurarEventosProveedor();
+      renderizarItemsFactura();
+      renderizarTodo();
+      iniciarEscuchaFirestore();
+    }
+
+    function establecerEstadoIVA(ivaPct) {
+      const inputIva = document.getElementById('prod-iva');
+      const btn = document.getElementById('btn-iva-toggle');
+      const esExento = (parseFloat(ivaPct) || 0) === 0;
+
+      inputIva.value = esExento ? '0' : '16';
+      btn.textContent = esExento ? '0% (Exento)' : 'IVA 16%';
+      btn.classList.toggle('exento', esExento);
+    }
+
+    function alternarIVA() {
+      const actual = parseFloat(document.getElementById('prod-iva').value) || 0;
+      establecerEstadoIVA(actual > 0 ? 0 : 16);
+      calcularPVP();
+    }
+
+    function sincronizarDirectorioProveedores() {
+      const mapa = new Map();
+      directorioProveedores.forEach((p) => {
+        if (p.nombre) mapa.set(p.nombre.toLowerCase(), p);
+      });
+
+      proveedores.forEach((f) => {
+        if (f.nombre) {
+          const clave = f.nombre.toLowerCase();
+          if (!mapa.has(clave)) {
+            mapa.set(clave, {
+              nombre: f.nombre,
+              rif: f.rif || '',
+              telefono: f.telefono || ''
+            });
+          }
+        }
+      });
+
+      directorioProveedores = Array.from(mapa.values());
+      localStorage.setItem(STORAGE_DIR_PROVEEDORES, JSON.stringify(directorioProveedores));
+    }
+
+    function guardarEnDirectorioProveedor(nombre, rif, telefono) {
+      const clave = nombre.toLowerCase();
+      const idx = directorioProveedores.findIndex((p) => p.nombre.toLowerCase() === clave);
+      const datos = { nombre, rif, telefono };
+
+      if (idx !== -1) {
+        directorioProveedores[idx] = {
+          nombre,
+          rif: rif || directorioProveedores[idx].rif,
+          telefono: telefono || directorioProveedores[idx].telefono
+        };
+      } else {
+        directorioProveedores.push(datos);
+      }
+      localStorage.setItem(STORAGE_DIR_PROVEEDORES, JSON.stringify(directorioProveedores));
+    }
+
+    function configurarEventosProveedor() {
+      const inputProv = document.getElementById('prov-name');
+      const dropdown = document.getElementById('prov-dropdown');
+
+      function mostrarLista(val) {
+        const filtro = val.trim().toLowerCase();
+        const matches = filtro
+          ? directorioProveedores.filter((p) =>
+              p.nombre.toLowerCase().includes(filtro) ||
+              (p.rif && p.rif.toLowerCase().includes(filtro))
+            )
+          : directorioProveedores;
+
+        if (matches.length > 0) {
+          dropdown.innerHTML = matches.map((p) => `
+            <div class="dropdown-item" onclick="seleccionarProveedor('${encodeURIComponent(p.nombre)}')">
+              <div>
+                <div>${escaparHTML(p.nombre)}</div>
+                <div class="dropdown-sub">RIF: ${escaparHTML(p.rif || 'N/A')} • Tel: ${escaparHTML(p.telefono || 'N/A')}</div>
+              </div>
+            </div>
+          `).join('');
+          dropdown.style.display = 'block';
+        } else {
+          dropdown.style.display = 'none';
+        }
+      }
+
+      inputProv.addEventListener('input', (e) => {
+        mostrarLista(e.target.value);
+        renderizarHistorialTab1(e.target.value.trim());
+      });
+
+      inputProv.addEventListener('focus', (e) => {
+        mostrarLista(e.target.value);
+      });
+
+      inputProv.addEventListener('blur', () => {
+        setTimeout(() => { dropdown.style.display = 'none'; }, 200);
+      });
+    }
+
+    function seleccionarProveedor(nombreEncoded) {
+      const nombre = decodeURIComponent(nombreEncoded);
+      const prov = directorioProveedores.find((p) => p.nombre.toLowerCase() === nombre.toLowerCase());
+      document.getElementById('prov-name').value = nombre;
+      document.getElementById('prov-dropdown').style.display = 'none';
+
+      if (prov) {
+        document.getElementById('prov-rif').value = prov.rif || '';
+        let tel = prov.telefono || '';
+        if (tel.startsWith('58')) tel = tel.substring(2);
+        document.getElementById('prov-phone').value = tel;
+      }
+      renderizarHistorialTab1(nombre);
+    }
+
+    function obtenerCatalogoCombinado() {
+      const mapa = new Map();
+
+      Object.values(inventarioBodega).forEach((item) => {
+        if (item && item.codigo && item.nombre) {
+          mapa.set(String(item.codigo), {
+            codigo: String(item.codigo),
+            nombre: String(item.nombre),
+            cantidad: item.cantidad ?? '',
+            pvpRef: item.precio ?? ''
+          });
+        }
+      });
+
+      Object.entries(diccionarioLocal).forEach(([codigo, nombre]) => {
+        if (!mapa.has(codigo) && nombre) {
+          mapa.set(codigo, { codigo, nombre, cantidad: '', pvpRef: '' });
+        }
+      });
+
+      return Array.from(mapa.values());
+    }
+
+    function filtrarSugerenciasProducto() {
+      const texto = document.getElementById('prod-name').value.toLowerCase().trim();
+      const dropdown = document.getElementById('prod-dropdown');
+
+      if (!texto) {
+        dropdown.style.display = 'none';
+        return;
+      }
+
+      const terminos = texto.split(/\s+/);
+      const matches = obtenerCatalogoCombinado()
+        .filter((p) => {
+          const hay = `${p.nombre} ${p.codigo}`.toLowerCase();
+          return terminos.every((t) => hay.includes(t));
+        })
+        .slice(0, 15);
+
+      if (matches.length === 0) {
+        dropdown.style.display = 'none';
+        return;
+      }
+
+      dropdown.innerHTML = matches.map((p) => {
+        const refTxt = p.pvpRef !== '' ? ` • PVP Ref: $${Number(p.pvpRef).toFixed(2)}` : '';
+        const cantTxt = p.cantidad !== '' ? ` • Stock: ${p.cantidad}` : '';
+        return `
+          <div class="dropdown-item" onclick="seleccionarProductoCatalogo('${encodeURIComponent(p.codigo)}')">
+            <div>
+              <div>${escaparHTML(p.nombre)}</div>
+              <div class="dropdown-sub">Cód: ${escaparHTML(p.codigo)}${cantTxt}${refTxt}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      dropdown.style.display = 'block';
+    }
+
+    function seleccionarProductoCatalogo(codigoEncoded) {
+      const codigo = decodeURIComponent(codigoEncoded);
+      const item = inventarioBodega[codigo];
+      const nombre = item?.nombre || diccionarioLocal[codigo] || '';
+
+      document.getElementById('prod-code').value = codigo;
+      document.getElementById('prod-name').value = nombre;
+      document.getElementById('prod-qty').value = '';
+      document.getElementById('prod-dropdown').style.display = 'none';
+
+      mostrarEstado(
+        `✔ Cargado del respaldo: ${nombre} (${codigo})${item?.precio ? ` • PVP Ref: $${Number(item.precio).toFixed(2)}` : ''}. Ingresa la cantidad.`,
+        'status-found'
+      );
+      document.getElementById('prod-qty').focus();
+    }
+
+    function buscarProductoPorCodigo() {
+      const codigo = document.getElementById('prod-code').value.trim();
+      if (!codigo) return alert('Ingresa o escanea un código de barras.');
+      procesarCodigoEscaneado(codigo);
+    }
+
+    function procesarCodigoEscaneado(codigoRaw) {
+      const codigo = codigoRaw.trim();
+      document.getElementById('prod-code').value = codigo;
+      document.getElementById('prod-dropdown').style.display = 'none';
+      document.getElementById('prod-qty').value = '';
+
+      if (inventarioBodega[codigo]) {
+        const prod = inventarioBodega[codigo];
+        document.getElementById('prod-name').value = prod.nombre;
+        mostrarEstado(
+          `✔ Encontrado en respaldo: ${prod.nombre} (PVP Ref: $${Number(prod.precio).toFixed(2)}). Ingresa la cantidad.`,
+          'status-found'
+        );
+        document.getElementById('prod-qty').focus();
+        return;
+      }
+
+      if (diccionarioLocal[codigo]) {
+        document.getElementById('prod-name').value = diccionarioLocal[codigo];
+        mostrarEstado(`✔ Encontrado en catálogo local: ${diccionarioLocal[codigo]}. Ingresa la cantidad.`, 'status-found');
+        document.getElementById('prod-qty').focus();
+        return;
+      }
+
+      mostrarEstado(`⚠️ Código ${codigo} no está en el respaldo. Escribe nombre, cantidad y precio de compra.`, 'status-new');
+      document.getElementById('prod-name').focus();
+    }
+
+    function emitirPitido() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1200, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (e) {}
+      if (navigator.vibrate) navigator.vibrate(100);
+    }
+
+    async function iniciarEscaner() {
+      const wrapper = document.getElementById('scanner-wrapper');
+      wrapper.style.display = 'block';
+      linternaActiva = false;
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      const config = {
+        fps: 12,
+        qrbox: { width: 260, height: 140 },
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128
+        ]
+      };
+
+      try {
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          config,
+          (decodedText) => {
+            emitirPitido();
+            detenerEscaner();
+            procesarCodigoEscaneado(decodedText);
+          }
+        );
+      } catch (err) {
+        mostrarEstado('No se pudo abrir la cámara. Verifica permisos o busca por código/nombre.', 'status-new');
+        wrapper.style.display = 'none';
+      }
+    }
+
+    async function detenerEscaner() {
+      const wrapper = document.getElementById('scanner-wrapper');
+      if (html5QrCode && html5QrCode.isScanning) {
+        try { await html5QrCode.stop(); } catch (e) {}
+      }
+      wrapper.style.display = 'none';
+    }
+
+    async function alternarLinterna() {
+      if (!html5QrCode || !html5QrCode.isScanning) return;
+      try {
+        linternaActiva = !linternaActiva;
+        await html5QrCode.applyVideoConstraints({ advanced: [{ torch: linternaActiva }] });
+      } catch (e) {
+        alert('La linterna no está disponible en este navegador.');
+      }
+    }
+
+    function mostrarEstado(mensaje, clase) {
+      const bar = document.getElementById('status-bar');
+      bar.textContent = mensaje;
+      bar.className = 'status-bar ' + clase;
+    }
+
+    function calcularPVP() {
+      const costo = parseFloat(document.getElementById('prod-cost').value) || 0;
+      const ivaPct = parseFloat(document.getElementById('prod-iva').value) || 0;
+      const gainPct = parseFloat(document.getElementById('prod-margin').value) || 30;
+
+      const montoIva = costo * (ivaPct / 100);
+      const montoGanancia = costo * (gainPct / 100);
+      const pvp = costo + montoIva + montoGanancia;
+
+      document.getElementById('preview-iva').textContent = `$${montoIva.toFixed(2)}`;
+      document.getElementById('preview-gain').textContent = `$${montoGanancia.toFixed(2)}`;
+      document.getElementById('preview-pvp').textContent = `$${pvp.toFixed(2)}`;
+      document.getElementById('prod-pvp').value = pvp > 0 ? pvp.toFixed(2) : '';
+    }
+
+    function registrarLoteEnInventario({ codigo, nombre, costo, cantidad, ivaPct, gainPct, pvpUnit, proveedorActual, numFactura, fechaFactura, reglaPvp }) {
+      const existente = inventarioBodega[codigo];
+      const lotesActuales = Array.isArray(existente?.lotes) ? existente.lotes : [];
+      const pvpAnterior = Number(existente?.precio) || 0;
+
+      let pvpFinalInventario = pvpUnit;
+      if (reglaPvp === 'max' && pvpAnterior > pvpUnit) {
+        pvpFinalInventario = pvpAnterior;
+      }
+
+      lotesActuales.push({
+        proveedor: proveedorActual,
+        factura: numFactura,
+        fecha: fechaFactura,
+        cantidad,
+        costo: Number(costo.toFixed(2)),
+        ivaPct,
+        gainPct,
+        pvpCalculado: Number(pvpUnit.toFixed(2))
+      });
+
+      inventarioBodega[codigo] = {
+        codigo,
+        nombre: existente?.nombre || nombre,
+        cantidad: Number(((parseFloat(existente?.cantidad) || 0) + cantidad).toFixed(4)),
+        precio: Number(pvpFinalInventario.toFixed(2)),
+        ultimoCosto: Number(costo.toFixed(2)),
+        ultimoProveedor: proveedorActual,
+        actualizado: new Date().toLocaleDateString('es-VE'),
+        lotes: lotesActuales
+      };
+
+      diccionarioLocal[codigo] = inventarioBodega[codigo].nombre;
+      guardarEstadoLocal();
+    }
+
+    function revertirCantidadYFacturaDeInventario(codigo, cantidad, numFactura, fechaFactura) {
+      const item = inventarioBodega[codigo];
+      if (!item) return;
+
+      const nuevaCant = Math.max(0, Number(((parseFloat(item.cantidad) || 0) - cantidad).toFixed(4)));
+      const lotesFiltrados = Array.isArray(item.lotes)
+        ? item.lotes.filter((l) => !(l.cantidad === cantidad && (l.factura || '') === (numFactura || '') && (l.fecha || '') === (fechaFactura || '')))
+        : [];
+
+      inventarioBodega[codigo] = {
+        ...item,
+        cantidad: nuevaCant,
+        lotes: lotesFiltrados,
+        actualizado: new Date().toLocaleDateString('es-VE')
+      };
+      guardarEstadoLocal();
+    }
+
+    function limpiarCamposProducto() {
+      editandoItemIndex = null;
+      document.getElementById('prod-code').value = '';
+      document.getElementById('prod-name').value = '';
+      document.getElementById('prod-cost').value = '';
+      document.getElementById('prod-qty').value = '';
+      document.getElementById('prod-pvp').value = '';
+      document.getElementById('preview-iva').textContent = '$0.00';
+      document.getElementById('preview-gain').textContent = '$0.00';
+      document.getElementById('preview-pvp').textContent = '$0.00';
+      establecerEstadoIVA(16);
+      document.getElementById('btn-add-item').textContent = '➕ Agregar Ítem a la Factura';
+      document.getElementById('btn-cancel-item').style.display = 'none';
+    }
+
+    function editarItemFactura(idx) {
+      const it = itemsFacturaActual[idx];
+      if (!it) return;
+
+      editandoItemIndex = idx;
+      document.getElementById('prod-code').value = it.codigo || '';
+      document.getElementById('prod-name').value = it.nombre || '';
+      document.getElementById('prod-cost').value = Number(it.costo || 0);
+      document.getElementById('prod-qty').value = Number(it.cantidad || 0);
+      establecerEstadoIVA(Number(it.ivaPct || 0));
+
+      const marginSel = document.getElementById('prod-margin');
+      const gainVal = String(Number(it.gainPct ?? 30));
+      if (!Array.from(marginSel.options).some((o) => o.value === gainVal)) {
+        const opt = document.createElement('option');
+        opt.value = gainVal;
+        opt.textContent = `${gainVal}%`;
+        marginSel.appendChild(opt);
+      }
+      marginSel.value = gainVal;
+
+      calcularPVP();
+      if (it.pvpUnit) {
+        document.getElementById('prod-pvp').value = Number(it.pvpUnit).toFixed(2);
+        document.getElementById('preview-pvp').textContent = `$${Number(it.pvpUnit).toFixed(2)}`;
+      }
+
+      document.getElementById('btn-add-item').textContent = '💾 Guardar Cambios del Ítem';
+      document.getElementById('btn-cancel-item').style.display = 'inline-block';
+      renderizarItemsFactura();
+      document.getElementById('prod-qty').focus();
+    }
+
+    function cancelarEdicionItem() {
+      limpiarCamposProducto();
+      renderizarItemsFactura();
+    }
+
+    function agregarItemFactura() {
+      const codigoIngresado = document.getElementById('prod-code').value.trim();
+      const nombre = document.getElementById('prod-name').value.trim();
+      const costo = parseFloat(document.getElementById('prod-cost').value);
+      const cantidad = parseFloat(document.getElementById('prod-qty').value);
+      const ivaPct = parseFloat(document.getElementById('prod-iva').value) || 0;
+      const gainPct = parseFloat(document.getElementById('prod-margin').value) || 30;
+      const reglaPvp = 'max';
+      const proveedorActual = document.getElementById('prov-name').value.trim() || 'Proveedor sin nombre';
+      const numFactura = document.getElementById('bill-number').value.trim() || '';
+      const fechaFactura = document.getElementById('bill-date').value || formatoFechaISO(new Date());
+
+      if (!nombre) return alert('Ingresa o selecciona el nombre del producto.');
+      if (isNaN(costo) || costo <= 0) return alert('Ingresa un precio de compra válido mayor a 0.');
+      if (isNaN(cantidad) || cantidad <= 0) return alert('Debes ingresar una cantidad mayor que 0.');
+
+      const montoIvaUnit = costo * (ivaPct / 100);
+      const montoGainUnit = costo * (gainPct / 100);
+      const pvpInput = parseFloat(document.getElementById('prod-pvp').value);
+      const pvpUnit = !isNaN(pvpInput) && pvpInput > 0 ? pvpInput : (costo + montoIvaUnit + montoGainUnit);
+
+      if (editandoItemIndex !== null && itemsFacturaActual[editandoItemIndex]) {
+        const previo = itemsFacturaActual[editandoItemIndex];
+        if (previo.sincronizadoInventario) {
+          revertirCantidadYFacturaDeInventario(previo.codigo, previo.cantidad, numFactura, fechaFactura);
+        }
+
+        const codigoFinal = codigoIngresado || previo.codigo || `SIN-COD-${Date.now()}`;
+        const itemActualizado = {
+          codigo: codigoFinal,
+          nombre,
+          costo,
+          cantidad,
+          ivaPct,
+          gainPct,
+          montoIvaUnit,
+          pvpUnit,
+          subtotalCompra: costo * cantidad,
+          subtotalIva: montoIvaUnit * cantidad,
+          sincronizadoInventario: true
+        };
+
+        itemsFacturaActual[editandoItemIndex] = itemActualizado;
+        registrarLoteEnInventario({
+          codigo: codigoFinal,
+          nombre,
+          costo,
+          cantidad,
+          ivaPct,
+          gainPct,
+          pvpUnit,
+          proveedorActual,
+          numFactura,
+          fechaFactura,
+          reglaPvp
+        });
+      } else {
+        const codigoFinal = codigoIngresado || `SIN-COD-${Date.now()}`;
+        itemsFacturaActual.push({
+          codigo: codigoFinal,
+          nombre,
+          costo,
+          cantidad,
+          ivaPct,
+          gainPct,
+          montoIvaUnit,
+          pvpUnit,
+          subtotalCompra: costo * cantidad,
+          subtotalIva: montoIvaUnit * cantidad,
+          sincronizadoInventario: true
+        });
+
+        registrarLoteEnInventario({
+          codigo: codigoFinal,
+          nombre,
+          costo,
+          cantidad,
+          ivaPct,
+          gainPct,
+          pvpUnit,
+          proveedorActual,
+          numFactura,
+          fechaFactura,
+          reglaPvp
+        });
+      }
+
+      limpiarCamposProducto();
+      renderizarItemsFactura();
+      sincronizarEstadoANube(false);
+    }
+
+    function quitarItemFactura(idx) {
+      const item = itemsFacturaActual[idx];
+      if (!item) return;
+
+      if (item.sincronizadoInventario) {
+        const numFactura = document.getElementById('bill-number').value.trim() || '';
+        const fechaFactura = document.getElementById('bill-date').value || formatoFechaISO(new Date());
+        revertirCantidadYFacturaDeInventario(item.codigo, item.cantidad, numFactura, fechaFactura);
+      }
+
+      itemsFacturaActual.splice(idx, 1);
+      if (editandoItemIndex === idx) {
+        limpiarCamposProducto();
+      } else if (editandoItemIndex !== null && editandoItemIndex > idx) {
+        editandoItemIndex -= 1;
+      }
+      renderizarItemsFactura();
+      sincronizarEstadoANube(false);
+    }
+
+    function renderizarItemsFactura() {
+      const cont = document.getElementById('items-factura-list');
+      let baseGravada = 0;
+      let montoExento = 0;
+      let totalIva = 0;
+
+      itemsFacturaActual.forEach((it) => {
+        if (it.ivaPct > 0) {
+          baseGravada += it.subtotalCompra;
+          totalIva += it.subtotalIva;
+        } else {
+          montoExento += it.subtotalCompra;
+        }
+      });
+
+      const totalFacturaCalc = baseGravada + montoExento + totalIva;
+
+      document.getElementById('sum-base').textContent = `$${baseGravada.toFixed(2)}`;
+      document.getElementById('sum-exento').textContent = `$${montoExento.toFixed(2)}`;
+      document.getElementById('sum-iva').textContent = `$${totalIva.toFixed(2)}`;
+
+      if (itemsFacturaActual.length > 0) {
+        document.getElementById('bill-usd').value = totalFacturaCalc.toFixed(2);
+      }
+
+      if (itemsFacturaActual.length === 0) {
+        cont.innerHTML = '<div style="font-size:0.8rem;color:#64748b;text-align:center;">Sin productos agregados a esta factura (puedes agregar ítems o escribir el monto directo).</div>';
+        return;
+      }
+
+      cont.innerHTML = itemsFacturaActual.map((it, i) => `
+        <div class="detalle-row ${editandoItemIndex === i ? 'editing-item' : ''}">
+          <div>
+            <strong>${escaparHTML(it.nombre)}</strong><br>
+            <small style="color:#475569;">${it.cantidad} × Compra $${Number(it.costo).toFixed(2)} + IVA ${it.ivaPct}% + Gan. ${it.gainPct}% = <strong>PVP $${Number(it.pvpUnit).toFixed(2)}</strong></small>
+          </div>
+          <div style="text-align:right; white-space:nowrap;">
+            <strong>$${(Number(it.subtotalCompra) + Number(it.subtotalIva)).toFixed(2)}</strong>
+            <button type="button" class="btn-edit-item" style="margin-left:4px;" title="Modificar ítem" onclick="editarItemFactura(${i})">✎</button>
+            <button type="button" class="btn-delete-action" style="margin-left:3px;" title="Quitar producto" onclick="quitarItemFactura(${i})">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function actualizarTextoBotonGuardar() {
+      const btnSave = document.getElementById('btn-save');
+      const condicion = document.getElementById('bill-condition').value;
+
+      if (editandoFacturaId !== null) {
+        btnSave.textContent = condicion === 'Contado'
+          ? '💾 Guardar Factura Cancelada (Contado)'
+          : '💾 Guardar Cambios de Factura';
+        return;
+      }
+
+      btnSave.textContent = condicion === 'Contado'
+        ? '✅ Registrar Factura Cancelada (Contado)'
+        : '💾 Registrar Cuenta Pendiente';
+    }
+
+    function actualizarInterfazModoEdicion() {
+      const banner = document.getElementById('edit-banner');
+      const bannerText = document.getElementById('edit-banner-text');
+      const tabReg = document.getElementById('tab-btn-reg');
+
+      if (editandoFacturaId !== null) {
+        const fac = proveedores.find((p) => p.id === editandoFacturaId);
+        banner.style.display = 'flex';
+        bannerText.textContent = `✏️ Editando factura${fac?.numFactura ? ` N.° ${fac.numFactura}` : ''} (${fac?.nombre || ''})`;
+        tabReg.textContent = 'Editando Factura';
+      } else {
+        banner.style.display = 'none';
+        tabReg.textContent = 'Nueva Factura';
+      }
+      actualizarTextoBotonGuardar();
+    }
+
+    function editarFactura(id) {
+      const fac = proveedores.find((p) => p.id === id);
+      if (!fac) return;
+
+      limpiarCamposProducto();
+      editandoFacturaId = fac.id;
+      document.getElementById('prov-name').value = fac.nombre || '';
+      document.getElementById('prov-rif').value = fac.rif || '';
+
+      let tel = fac.telefono || '';
+      if (tel.startsWith('58')) tel = tel.substring(2);
+      document.getElementById('prov-phone').value = tel;
+
+      document.getElementById('bill-number').value = fac.numFactura || '';
+      document.getElementById('bill-control').value = fac.numControl || '';
+      document.getElementById('bill-date').value = fac.fechaFactura || formatoFechaISO(new Date());
+      document.getElementById('bill-condition').value = fac.condicion || 'Crédito';
+      document.getElementById('bill-usd').value = Number(fac.montoUsd || 0).toFixed(2);
+
+      const tLocal = localStorage.getItem(`tasa_${fac.fechaFactura}`);
+      document.getElementById('custom-rate').value = tLocal ? parseFloat(tLocal).toFixed(2) : tasaHoyGlobal.toFixed(2);
+
+      itemsFacturaActual = Array.isArray(fac.items)
+        ? fac.items.map((it) => ({
+            ...it,
+            sincronizadoInventario: it.sincronizadoInventario !== undefined ? it.sincronizadoInventario : true
+          }))
+        : [];
+
+      actualizarInterfazModoEdicion();
+      renderizarItemsFactura();
+      renderizarHistorialTab1(fac.nombre || '');
+      switchTab('reg-tab', document.getElementById('tab-btn-reg'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelarEdicionFactura() {
+      editandoFacturaId = null;
+      inicializarCajasEnBlanco();
+    }
+
+    function inicializarCajasEnBlanco() {
+      editandoFacturaId = null;
+      limpiarCamposProducto();
+
+      document.getElementById('prov-name').value = '';
+      document.getElementById('prov-rif').value = '';
+      document.getElementById('prov-phone').value = '';
+      document.getElementById('bill-number').value = '';
+      document.getElementById('bill-control').value = '';
+      document.getElementById('bill-usd').value = '';
+      document.getElementById('bill-date').value = document.getElementById('search-date').value;
+      document.getElementById('bill-condition').value = 'Crédito';
+      actualizarInterfazModoEdicion();
+
+      const fecha = document.getElementById('search-date').value;
+      const tLocal = localStorage.getItem(`tasa_${fecha}`);
+      document.getElementById('custom-rate').value = tLocal ? parseFloat(tLocal).toFixed(2) : tasaHoyGlobal.toFixed(2);
+
+      itemsFacturaActual = [];
+      renderizarItemsFactura();
+      renderizarHistorialTab1('');
+    }
+
+    function registrarFactura() {
+      const nombre = document.getElementById('prov-name').value.trim();
+      const rif = document.getElementById('prov-rif').value.trim().toUpperCase();
+      let telefono = document.getElementById('prov-phone').value.trim();
+      const numFactura = document.getElementById('bill-number').value.trim();
+      const numControl = document.getElementById('bill-control').value.trim();
+      const condicion = document.getElementById('bill-condition').value;
+      const fechaFactura = document.getElementById('bill-date').value || document.getElementById('search-date').value;
+      const usd = parseFloat(document.getElementById('bill-usd').value);
+      const tasaFormulario = parseFloat(document.getElementById('custom-rate').value);
+
+      if (!nombre || isNaN(usd) || usd <= 0 || isNaN(tasaFormulario) || tasaFormulario <= 0) {
+        return alert('Ingresa el nombre del proveedor, un monto válido y una tasa BCV válida.');
+      }
+
+      if (telefono !== '') {
+        if (telefono.startsWith('0')) telefono = '58' + telefono.substring(1);
+        else if (!telefono.startsWith('58')) telefono = '58' + telefono;
+      }
+
+      tasaSeleccionadaGlobal = tasaFormulario;
+      localStorage.setItem(`tasa_${fechaFactura}`, tasaSeleccionadaGlobal.toFixed(2));
+
+      const baseGravada = parseFloat(document.getElementById('sum-base').textContent.replace('$', '')) || 0;
+      const montoExento = parseFloat(document.getElementById('sum-exento').textContent.replace('$', '')) || 0;
+      const totalIva = parseFloat(document.getElementById('sum-iva').textContent.replace('$', '')) || 0;
+      const esContado = condicion === 'Contado';
+      const montoCanceladoBs = (usd * tasaFormulario).toFixed(2);
+
+      if (editandoFacturaId !== null) {
+        const idx = proveedores.findIndex((p) => p.id === editandoFacturaId);
+        if (idx !== -1) {
+          const anterior = proveedores[idx];
+          const nuevoEstatus = esContado ? 'Pagado' : (anterior.estatus === 'Pagado' ? 'Pagado' : 'Pendiente');
+          const montoPaidActualizado = nuevoEstatus === 'Pagado'
+            ? (usd * tasaFormulario).toFixed(2)
+            : anterior.montoPaidBs;
+
+          proveedores[idx] = {
+            ...anterior,
+            nombre,
+            rif,
+            telefono,
+            numFactura,
+            numControl,
+            condicion,
+            montoUsd: usd,
+            baseGravada,
+            montoExento,
+            totalIva,
+            items: [...itemsFacturaActual],
+            fechaFactura,
+            estatus: nuevoEstatus,
+            montoPaidBs: montoPaidActualizado
+          };
+
+          guardarEnDirectorioProveedor(nombre, rif, telefono);
+          sincronizarEstadoANube(false);
+          editandoFacturaId = null;
+          inicializarCajasEnBlanco();
+          renderizarTodo();
+          alert('Factura actualizada con éxito.');
+          return;
+        }
+      }
+
+      const nuevaFactura = {
+        id: Date.now(),
+        nombre,
+        rif,
+        telefono,
+        numFactura,
+        numControl,
+        condicion,
+        montoUsd: usd,
+        baseGravada,
+        montoExento,
+        totalIva,
+        items: [...itemsFacturaActual],
+        fechaFactura,
+        estatus: esContado ? 'Pagado' : 'Pendiente',
+        montoPaidBs: esContado ? montoCanceladoBs : 0
+      };
+
+      guardarEnDirectorioProveedor(nombre, rif, telefono);
+      proveedores.push(nuevaFactura);
+      sincronizarEstadoANube(false);
+
+      inicializarCajasEnBlanco();
+      renderizarTodo();
+      alert(esContado ? 'Factura de contado registrada como cancelada.' : 'Factura registrada como cuenta pendiente.');
+    }
+
+    function procesarPago(id) {
+      const index = proveedores.findIndex((p) => p.id === id);
+      if (index !== -1) {
+        const fechaFactura = proveedores[index].fechaFactura;
+        const tasaHistorica = localStorage.getItem(`tasa_${fechaFactura}`);
+        const tasaAplicar = tasaHistorica ? parseFloat(tasaHistorica) : tasaHoyGlobal;
+
+        const totalBs = proveedores[index].montoUsd * tasaAplicar;
+        proveedores[index].estatus = 'Pagado';
+        proveedores[index].montoPaidBs = totalBs.toFixed(2);
+        sincronizarEstadoANube(false);
+        renderizarTodo();
+      }
+    }
+
+    function eliminarFactura(id) {
+      if (confirm('¿Estás seguro de que deseas eliminar esta factura?')) {
+        if (editandoFacturaId === id) {
+          editandoFacturaId = null;
+          actualizarInterfazModoEdicion();
+        }
+        proveedores = proveedores.filter((p) => p.id !== id);
+        sincronizarEstadoANube(false);
+        renderizarTodo();
+      }
+    }
+
+    function copiarMontoPortapapeles(monto) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(monto).then(() => alert(`¡Copiado! ${monto} Bs listo para pegar.`)).catch(() => {});
+      }
+    }
+
+    function enviarWhatsApp(id) {
+      const p = proveedores.find((item) => item.id === id);
+      if (!p) return;
+
+      const tasaHistorica = localStorage.getItem(`tasa_${p.fechaFactura}`);
+      const tasaAplicadaText = tasaHistorica ? parseFloat(tasaHistorica).toFixed(2) : tasaHoyGlobal.toFixed(2);
+
+      const msg =
+        `🧾 *REPORTE DE PAGO BCV / SENIAT*\n\n` +
+        `🤝 *Proveedor:* ${p.nombre}\n` +
+        (p.rif ? `🪪 *RIF:* ${p.rif}\n` : '') +
+        (p.numFactura ? `📄 *N.° Factura:* ${p.numFactura}\n` : '') +
+        (p.numControl ? `🔢 *N.° Control:* ${p.numControl}\n` : '') +
+        `📅 *Fecha:* ${p.fechaFactura}\n` +
+        `💵 *Monto:* $${p.montoUsd.toFixed(2)}\n` +
+        `📈 *Tasa Aplicada:* ${tasaAplicadaText} Bs\n` +
+        `💰 *Total Cancelado:* ${p.montoPaidBs} Bs\n` +
+        `✅ *Estatus:* ${p.estatus}`;
+
+      const url = p.telefono
+        ? `https://api.whatsapp.com/send?phone=${p.telefono}&text=${encodeURIComponent(msg)}`
+        : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+
+      window.open(url, '_blank');
+    }
+
+    function switchTab(tabId, btnEl) {
+      document.getElementById('reg-tab').style.display = tabId === 'reg-tab' ? 'block' : 'none';
+      document.getElementById('list-tab').style.display = tabId === 'list-tab' ? 'block' : 'none';
+      document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+
+      filtroEstatusActual = 'NINGUNO';
+      document.getElementById('btn-filter-all').classList.remove('active');
+      document.getElementById('btn-filter-pending').classList.remove('active');
+      document.getElementById('contenedor-global-dinamico').style.display = 'none';
+
+      renderizarTodo();
+    }
+
+    function cambiarFiltroEstatus(nuevoEst) {
+      filtroEstatusActual = nuevoEst;
+      document.getElementById('btn-filter-all').classList.toggle('active', nuevoEst === 'TODAS');
+      document.getElementById('btn-filter-pending').classList.toggle('active', nuevoEst === 'PENDIENTES');
+      renderizarTodo();
+    }
+
+    function renderizarHistorialTab1(filtroNombre = '') {
+      const lastBox = document.getElementById('last-invoices');
+      const tituloHistorial = document.getElementById('titulo-historial-tab1');
+
+      let facturasFiltradas = [];
+      if (filtroNombre !== '') {
+        tituloHistorial.textContent = `Últimas 3 Facturas de: ${filtroNombre}`;
+        facturasFiltradas = proveedores.filter((p) =>
+          p.nombre.toLowerCase().includes(filtroNombre.toLowerCase()) ||
+          (p.rif && p.rif.toLowerCase().includes(filtroNombre.toLowerCase()))
+        );
+      } else {
+        tituloHistorial.textContent = 'Últimas 3 Facturas Registradas';
+        facturasFiltradas = [...proveedores];
+      }
+
+      const ultimos3 = [...facturasFiltradas].reverse().slice(0, 3);
+      lastBox.innerHTML = ultimos3.length === 0 ? '<div class="loading">No hay facturas para mostrar</div>' : '';
+
+      ultimos3.forEach((p) => {
+        const metaSeniat = [
+          p.rif ? `RIF: ${p.rif}` : '',
+          p.numFactura ? `Fac: ${p.numFactura}` : '',
+          p.condicion ? p.condicion : '',
+          `Fecha: ${p.fechaFactura}`
+        ].filter(Boolean).join(' • ');
+
+        lastBox.innerHTML += `
+          <div class="invoice-row">
+            <div>
+              <strong>${escaparHTML(p.nombre)}</strong><br>
+              <small style="color:#475569; font-weight:600;">${escaparHTML(metaSeniat)}</small>
+            </div>
+            <div style="text-align:right; display:flex; align-items:center; gap:6px;">
+              <div>
+                <strong>$${p.montoUsd.toFixed(2)}</strong><br>
+                <span class="badge ${p.estatus === 'Pagado' ? 'bg-paid' : 'bg-pending'}">${p.estatus}</span>
+              </div>
+              <button class="btn-edit-action" onclick="editarFactura(${p.id})">✏️</button>
+              <button class="btn-delete-action" onclick="eliminarFactura(${p.id})">🗑️</button>
+            </div>
+          </div>`;
+      });
+    }
+
+    function renderizarTodo() {
+      const fechaFiltro = document.getElementById('search-date').value;
+      const tLocal = localStorage.getItem(`tasa_${fechaFiltro}`);
+      const tasaFiltroActual = tLocal ? parseFloat(tLocal) : tasaHoyGlobal;
+
+      document.getElementById('price-bcv').textContent = tasaFiltroActual.toFixed(2);
+      document.getElementById('tasa-titulo').textContent = fechaFiltro === formatoFechaISO(new Date()) ? 'BCV Hoy' : 'BCV Histórico';
+
+      renderizarHistorialTab1(document.getElementById('prov-name').value.trim());
+
+      const dayInvoicesBox = document.getElementById('day-invoices-list');
+      const globalFilteredBox = document.getElementById('global-filtered-list');
+      const wrapperGlobalDinamico = document.getElementById('contenedor-global-dinamico');
+      const tituloSeccionControl = document.getElementById('titulo-seccion-control');
+
+      document.getElementById('titulo-facturas-dia').textContent = `Facturas del Día (${fechaFiltro})`;
+
+      const facturasDelDia = proveedores.filter((p) => p.fechaFactura === fechaFiltro).sort((a, b) => b.id - a.id);
+      dayInvoicesBox.innerHTML = facturasDelDia.length === 0 ? '<div class="loading">No hay facturas registradas en esta fecha</div>' : '';
+
+      facturasDelDia.forEach((p) => {
+        const tentativaBs = (p.montoUsd * tasaFiltroActual).toFixed(2);
+        const montoBsMostrar = p.estatus === 'Pendiente' ? tentativaBs : p.montoPaidBs;
+        const colorBs = p.estatus === 'Pendiente' ? '#b45309' : '#16a34a';
+
+        const metaSeniat = [
+          p.rif ? `RIF: ${p.rif}` : '',
+          p.numFactura ? `Fac: ${p.numFactura}` : '',
+          p.numControl ? `Ctrl: ${p.numControl}` : '',
+          p.condicion ? p.condicion : ''
+        ].filter(Boolean).join(' • ');
+
+        const controlHtml = p.estatus === 'Pendiente'
+          ? `<button class="btn-edit-action" onclick="editarFactura(${p.id})">Editar</button><button class="btn-pay-action" onclick="procesarPago(${p.id})">Pagar</button><button class="btn-delete-action" onclick="eliminarFactura(${p.id})">🗑️</button>`
+          : `<button class="btn-edit-action" onclick="editarFactura(${p.id})">Editar</button><button class="btn-ws-action" onclick="enviarWhatsApp(${p.id})">WhatsApp ↗</button><button class="btn-delete-action" onclick="eliminarFactura(${p.id})">🗑️</button>`;
+
+        dayInvoicesBox.innerHTML += `
+          <div class="invoice-row">
+            <div>
+              <strong>${escaparHTML(p.nombre)}</strong><br>
+              ${metaSeniat ? `<small style="color:#475569;font-weight:600;">${escaparHTML(metaSeniat)}</small><br>` : ''}
+              <small style="font-weight:700; color:${colorBs};">
+                ${montoBsMostrar} Bs
+                <button class="btn-copy" onclick="copiarMontoPortapapeles('${montoBsMostrar}')">📋</button>
+              </small><br>
+              <span class="badge ${p.estatus === 'Pagado' ? 'bg-paid' : 'bg-pending'}">${p.estatus}</span>
+            </div>
+            <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+              <strong>$${p.montoUsd.toFixed(2)}</strong>
+              <div class="actions-group">${controlHtml}</div>
+            </div>
+          </div>`;
+      });
+
+      const compromisoDia = facturasDelDia.reduce((sum, p) => sum + p.montoUsd, 0);
+      document.getElementById('total-day-usd').textContent = `Compromiso Diario: $${compromisoDia.toFixed(2)}`;
+
+      if (filtroEstatusActual === 'NINGUNO') {
+        wrapperGlobalDinamico.style.display = 'none';
+      } else {
+        wrapperGlobalDinamico.style.display = 'block';
+        let listaGlobal = [...proveedores];
+        if (filtroEstatusActual === 'PENDIENTES') {
+          tituloSeccionControl.textContent = 'Todas las Cuentas Pendientes (Global)';
+          listaGlobal = listaGlobal.filter((p) => p.estatus === 'Pendiente');
+        } else {
+          tituloSeccionControl.textContent = 'Historial de Todas las Cuentas Guardadas';
+        }
+        listaGlobal.sort((a, b) => b.id - a.id);
+
+        globalFilteredBox.innerHTML = listaGlobal.length === 0 ? '<div class="loading">No hay facturas registradas en este filtro</div>' : '';
+
+        listaGlobal.forEach((p) => {
+          const tasaEsp = localStorage.getItem(`tasa_${p.fechaFactura}`) ? parseFloat(localStorage.getItem(`tasa_${p.fechaFactura}`)) : tasaHoyGlobal;
+          const montoBsMostrar = p.estatus === 'Pendiente' ? (p.montoUsd * tasaEsp).toFixed(2) : p.montoPaidBs;
+          const colorBs = p.estatus === 'Pendiente' ? '#b45309' : '#16a34a';
+
+          const controlHtml = p.estatus === 'Pendiente'
+            ? `<button class="btn-edit-action" onclick="editarFactura(${p.id})">Editar</button><button class="btn-pay-action" onclick="procesarPago(${p.id})">Pagar</button><button class="btn-delete-action" onclick="eliminarFactura(${p.id})">🗑️</button>`
+            : `<button class="btn-edit-action" onclick="editarFactura(${p.id})">Editar</button><button class="btn-ws-action" onclick="enviarWhatsApp(${p.id})">WhatsApp ↗</button><button class="btn-delete-action" onclick="eliminarFactura(${p.id})">🗑️</button>`;
+
+          globalFilteredBox.innerHTML += `
+            <div class="invoice-row">
+              <div>
+                <strong>${escaparHTML(p.nombre)}</strong><br>
+                <small style="color:#475569;font-weight:600;">${p.rif ? `RIF: ${escaparHTML(p.rif)} • ` : ''}Fecha: ${p.fechaFactura}</small><br>
+                <small style="font-weight:700; color:${colorBs};">
+                  ${montoBsMostrar} Bs
+                  <button class="btn-copy" onclick="copiarMontoPortapapeles('${montoBsMostrar}')">📋</button>
+                </small><br>
+                <span class="badge ${p.estatus === 'Pagado' ? 'bg-paid' : 'bg-pending'}">${p.estatus}</span>
+              </div>
+              <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+                <strong>$${p.montoUsd.toFixed(2)}</strong>
+                <div class="actions-group">${controlHtml}</div>
+              </div>
+            </div>`;
+        });
+      }
+
+      const totalPendiente = proveedores.reduce((sum, p) => (p.estatus === 'Pendiente' ? sum + p.montoUsd : sum), 0);
+      const porcentajeIncremento = 1.25;
+      if (totalPendiente > 0 && tasaHoyGlobal > 0) {
+        const costoHoyBs = totalPendiente * tasaHoyGlobal;
+        const costoFuturoBs = totalPendiente * (tasaHoyGlobal * (1 + porcentajeIncremento / 100));
+        const ahorroUsd = (costoFuturoBs - costoHoyBs) / tasaHoyGlobal;
+        document.getElementById('proj-savings').textContent = `$${ahorroUsd.toFixed(2)}`;
+      } else {
+        document.getElementById('proj-savings').textContent = '$0.00';
+      }
+    }
+
+    document.getElementById('search-date').addEventListener('change', (e) => {
+      const fechaElegida = e.target.value;
+      const tLocal = localStorage.getItem(`tasa_${fechaElegida}`);
+      tasaSeleccionadaGlobal = tLocal ? parseFloat(tLocal) : tasaHoyGlobal;
+      document.getElementById('custom-rate').value = tasaSeleccionadaGlobal.toFixed(2);
+      renderizarTodo();
+    });
+
+    document.addEventListener('DOMContentLoaded', inicializarApp);
+  </script>
+</body>
+</html>
